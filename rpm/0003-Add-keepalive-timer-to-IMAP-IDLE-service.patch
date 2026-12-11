@@ -6,21 +6,22 @@ Subject: [PATCH] Add keepalive timer to IMAP IDLE service
 This commit introduce a dependency on nemo-keepalive via
 DEFINES+=USE_KEEPALIVE
 ---
- src/plugins/messageservices/imap/imap.pro       |  4 ++++
+ src/plugins/messageservices/imap/imap.pro       |  5 +++++
  src/plugins/messageservices/imap/imapclient.cpp | 16 ++++++++++++++++
  src/plugins/messageservices/imap/imapclient.h   |  7 +++++++
  tests/tst_imap/tst_imap.pro                     |  5 +++++
- 4 files changed, 32 insertions(+)
+ 4 files changed, 33 insertions(+)
 
 diff --git a/src/plugins/messageservices/imap/imap.pro b/src/plugins/messageservices/imap/imap.pro
-index d8d34b55..aa12edab 100644
+index d8d34b55..38f6466c 100644
 --- a/src/plugins/messageservices/imap/imap.pro
 +++ b/src/plugins/messageservices/imap/imap.pro
-@@ -6,6 +6,10 @@ load(qt_plugin)
+@@ -6,6 +6,11 @@ load(qt_plugin)
  
  QT = core network qmfclient qmfclient-private qmfmessageserver qmfmessageserver-private
  
 +contains(DEFINES, USE_KEEPALIVE) {
++    CONFIG += link_pkgconfig
 +    PKGCONFIG += keepalive
 +}
 +

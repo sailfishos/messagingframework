@@ -15,7 +15,7 @@ Fixes: 4afe35e0a6bf2131fc2cfdd7992dc22274a5cfbd ("Improve libaccounts integratio
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/src/libraries/qmfclient/libaccounts_p.cpp b/src/libraries/qmfclient/libaccounts_p.cpp
-index 001f979..793e4a1 100644
+index 7fd43594..c4755be2 100644
 --- a/src/libraries/qmfclient/libaccounts_p.cpp
 +++ b/src/libraries/qmfclient/libaccounts_p.cpp
 @@ -546,12 +546,13 @@ QMailAccount LibAccountManager::account(const QMailAccountId &id) const

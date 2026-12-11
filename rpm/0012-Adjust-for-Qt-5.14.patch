@@ -3,1336 +3,1632 @@ From: Damien Caliste <dcaliste@free.fr>
 Date: Wed, 19 May 2021 08:59:40 +0200
 Subject: [PATCH] Adjust for Qt < 5.14
 
-Revert "Use range constructors for lists and sets"
-This reverts commit 260cb748a7556b1e6a70efa05522c01200dda823.
-
-Revert "Replace deprecated QString::SplitBehavior"
-This reverts commit faf30f7544c7a1f5ec07ac68d1f0b4fbf4ed855d.
-
-Revert "Fix disappearance of QDateTime(QDate)"
-This reverts commit a8db671f00ebf5aa56e57d1bdf1511d9af22c809.
 ---
- src/libraries/qmfclient/qmailmessagekey.cpp   |  9 +--
- .../qmfclient/qmailmessagelistmodel.cpp       |  4 +-
- src/libraries/qmfclient/qmailmessageset.cpp   | 15 ++---
- .../qmfclient/qmailmessagethreadedmodel.cpp   | 14 ++---
- src/libraries/qmfclient/qmailstore.cpp        | 15 ++---
- .../qmfclient/qmailstorenotifier_p.cpp        | 18 +++---
- src/libraries/qmfclient/qmailtimestamp.cpp    |  2 +-
- .../qmfclient/support/qmailnamespace.cpp      |  4 +-
- .../imap/imapconfiguration.cpp                |  2 +-
- .../messageservices/imap/imapprotocol.cpp     | 10 ++--
- .../messageservices/imap/imapservice.cpp      |  2 +-
- .../messageservices/imap/imapstrategy.cpp     | 24 ++++----
- .../messageservices/imap/integerregion.cpp    |  2 +-
- .../messageservices/smtp/smtpclient.cpp       |  2 +-
- src/tools/messageserver/servicehandler.cpp    | 39 +++++-------
- src/tools/messageserver/servicehandler.h      |  1 -
- .../tst_qmail_listmodels.cpp                  |  8 +--
- .../tst_qmail_sortkeys/tst_qmail_sortkeys.cpp | 20 +++----
- .../tst_qmaildisconnected.cpp                 | 22 +++----
- .../tst_qmailmessageset.cpp                   | 20 +++----
- .../tst_qmailserviceaction.cpp                | 22 +++----
- .../tst_qmailstorageaction.cpp                | 32 +++++-----
- tests/tst_qmailstore/tst_qmailstore.cpp       |  4 +-
- .../tst_qmailstorekeys/tst_qmailstorekeys.cpp | 60 +++++++++----------
- tests/tst_qmailthread/tst_qmailthread.cpp     | 20 +++----
- .../tst_storagemanager/tst_storagemanager.cpp | 16 ++---
- 26 files changed, 175 insertions(+), 212 deletions(-)
+ src/libraries/qmfclient/qmailmessagekey.cpp   | 12 +++
+ .../qmfclient/qmailmessagelistmodel.cpp       |  4 +
+ src/libraries/qmfclient/qmailmessageset.cpp   | 24 ++++++
+ .../qmfclient/qmailmessagethreadedmodel.cpp   | 16 ++++
+ src/libraries/qmfclient/qmailstore.cpp        | 20 +++++
+ .../qmfclient/qmailstorenotifier_p.cpp        | 36 +++++++++
+ src/libraries/qmfclient/qmailtimestamp.cpp    |  4 +
+ .../qmfclient/support/qmailnamespace.cpp      |  8 ++
+ .../imap/imapconfiguration.cpp                |  4 +
+ .../messageservices/imap/imapprotocol.cpp     | 20 +++++
+ .../messageservices/imap/imapstrategy.cpp     | 24 ++++++
+ .../messageservices/imap/integerregion.cpp    |  4 +
+ .../messageservices/smtp/smtpclient.cpp       |  4 +
+ src/tools/messageserver/servicehandler.cpp    | 62 +++++++++++++++
+ src/tools/messageserver/servicehandler.h      |  2 +
+ .../tst_qmail_listmodels.cpp                  | 10 +++
+ .../tst_qmail_sortkeys/tst_qmail_sortkeys.cpp | 25 +++++++
+ .../tst_qmaildisconnected.cpp                 | 25 +++++++
+ .../tst_qmailmessageset.cpp                   | 25 +++++++
+ .../tst_qmailserviceaction.cpp                | 25 +++++++
+ .../tst_qmailstorageaction.cpp                | 40 ++++++++++
+ tests/tst_qmailstore/tst_qmailstore.cpp       |  5 ++
+ .../tst_qmailstorekeys/tst_qmailstorekeys.cpp | 75 +++++++++++++++++++
+ tests/tst_qmailthread/tst_qmailthread.cpp     | 25 +++++++
+ .../tst_storagemanager/tst_storagemanager.cpp | 20 +++++
+ 25 files changed, 519 insertions(+)
 
 diff --git a/src/libraries/qmfclient/qmailmessagekey.cpp b/src/libraries/qmfclient/qmailmessagekey.cpp
-index 31f8541c..7be74e21 100644
+index 31f8541c..f100724d 100644
 --- a/src/libraries/qmfclient/qmailmessagekey.cpp
 +++ b/src/libraries/qmfclient/qmailmessagekey.cpp
-@@ -378,8 +378,7 @@ QMailMessageKey QMailMessageKey::id(const QMailMessageIdList &ids, QMailDataComp
+@@ -378,8 +378,12 @@ QMailMessageKey QMailMessageKey::id(const QMailMessageIdList &ids, QMailDataComp
      if (ids.count() >= IdLookupThreshold) {
          // If there are a large number of IDs, they will be inserted into a temporary table
          // with a uniqueness constraint; ensure only unique values are supplied
--        const QSet<QMailMessageId> uniqueIds(ids.constBegin(), ids.constEnd());
--        return QMailMessageKey(uniqueIds.values(), Id, QMailKey::comparator(cmp));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QMailMessageId> uniqueIds(ids.constBegin(), ids.constEnd());
+         return QMailMessageKey(uniqueIds.values(), Id, QMailKey::comparator(cmp));
++#else
 +        return QMailMessageKey(ids.toSet().toList(), Id, QMailKey::comparator(cmp));
++#endif
      }
  
      return QMailMessageKey(ids, Id, QMailKey::comparator(cmp));
-@@ -657,8 +656,7 @@ QMailMessageKey QMailMessageKey::serverUid(const QStringList &uids, QMailDataCom
+@@ -657,8 +661,12 @@ QMailMessageKey QMailMessageKey::serverUid(const QStringList &uids, QMailDataCom
      if (uids.count() >= IdLookupThreshold) {
          // If there are a large number of UIDs, they will be inserted into a temporary table
          // with a uniqueness constraint; ensure only unique values are supplied
--        const QSet<QString> uniqueIds(uids.constBegin(), uids.constEnd());
--        return QMailMessageKey(uniqueIds.values(), ServerUid, QMailKey::comparator(cmp));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QString> uniqueIds(uids.constBegin(), uids.constEnd());
+         return QMailMessageKey(uniqueIds.values(), ServerUid, QMailKey::comparator(cmp));
++#else
 +        return QMailMessageKey(uids.toSet().toList(), ServerUid, QMailKey::comparator(cmp));
++#endif
      }
  
      return QMailMessageKey(uids, ServerUid, QMailKey::comparator(cmp));
-@@ -989,8 +987,7 @@ QMailMessageKey QMailMessageKey::copyServerUid(const QStringList &uids, QMailDat
+@@ -989,8 +997,12 @@ QMailMessageKey QMailMessageKey::copyServerUid(const QStringList &uids, QMailDat
      if (uids.count() >= IdLookupThreshold) {
          // If there are a large number of UIDs, they will be inserted into a temporary table
          // with a uniqueness constraint; ensure only unique values are supplied
--        const QSet<QString> uniqueIds(uids.constBegin(), uids.constEnd());
--        return QMailMessageKey(uniqueIds.values(), CopyServerUid, QMailKey::comparator(cmp));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QString> uniqueIds(uids.constBegin(), uids.constEnd());
+         return QMailMessageKey(uniqueIds.values(), CopyServerUid, QMailKey::comparator(cmp));
++#else
 +        return QMailMessageKey(uids.toSet().toList(), CopyServerUid, QMailKey::comparator(cmp));
++#endif
      }
  
      return QMailMessageKey(uids, CopyServerUid, QMailKey::comparator(cmp));
 diff --git a/src/libraries/qmfclient/qmailmessagelistmodel.cpp b/src/libraries/qmfclient/qmailmessagelistmodel.cpp
-index 518b983b..e059aee9 100644
+index 518b983b..5835ec93 100644
 --- a/src/libraries/qmfclient/qmailmessagelistmodel.cpp
 +++ b/src/libraries/qmfclient/qmailmessagelistmodel.cpp
-@@ -402,9 +402,7 @@ bool QMailMessageListModelPrivate::updateMessages(const QMailMessageIdList &ids)
+@@ -402,9 +402,13 @@ bool QMailMessageListModelPrivate::updateMessages(const QMailMessageIdList &ids)
      QList<int> updateIndices;
  
      // Find the updated positions for our messages
--    QSet<QMailMessageId> uniqueIds(_idList.constBegin(), _idList.constEnd());
--    uniqueIds.unite(QSet<QMailMessageId>(ids.constBegin(), ids.constEnd()));
--    QMailMessageKey idKey(QMailMessageKey::id(uniqueIds.values()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailMessageId> uniqueIds(_idList.constBegin(), _idList.constEnd());
+     uniqueIds.unite(QSet<QMailMessageId>(ids.constBegin(), ids.constEnd()));
+     QMailMessageKey idKey(QMailMessageKey::id(uniqueIds.values()));
++#else
 +    QMailMessageKey idKey(QMailMessageKey::id((_idList.toSet() + ids.toSet()).toList()));
++#endif
      QMailMessageIdList newIds(QMailStore::instance()->queryMessages(_key & idKey, _sortKey, _limit));
      QMap<QMailMessageId, int> newPositions;
  
 diff --git a/src/libraries/qmfclient/qmailmessageset.cpp b/src/libraries/qmfclient/qmailmessageset.cpp
-index 438f6a0b..abc12317 100644
+index 438f6a0b..fd89a504 100644
 --- a/src/libraries/qmfclient/qmailmessageset.cpp
 +++ b/src/libraries/qmfclient/qmailmessageset.cpp
-@@ -987,7 +987,7 @@ void QMailFilterMessageSet::messagesAdded(const QMailMessageIdList &ids)
+@@ -987,7 +987,11 @@ void QMailFilterMessageSet::messagesAdded(const QMailMessageIdList &ids)
          QMailMessageIdList matchingIds = QMailStore::instance()->queryMessages(key & idFilter);
          if (!matchingIds.isEmpty()) {
              // Our filtered message set has changed
--            d->_messageIds.unite(QSet<QMailMessageId>(matchingIds.constBegin(), matchingIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+             d->_messageIds.unite(QSet<QMailMessageId>(matchingIds.constBegin(), matchingIds.constEnd()));
++#else
 +            d->_messageIds.unite(QSet<QMailMessageId>::fromList(matchingIds));
++#endif
              update(this);
          }
      }
-@@ -1000,7 +1000,7 @@ void QMailFilterMessageSet::messagesRemoved(const QMailMessageIdList &ids)
+@@ -1000,7 +1004,11 @@ void QMailFilterMessageSet::messagesRemoved(const QMailMessageIdList &ids)
  
      QSet<QMailMessageId>& _messageIds = d->_messageIds;
      if (!_messageIds.isEmpty()) {
--        QSet<QMailMessageId> removedIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailMessageId> removedIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#else
 +        QSet<QMailMessageId> removedIds = QSet<QMailMessageId>::fromList(ids);
++#endif
  
          // See if any of these messages are in our set
          removedIds.intersect(_messageIds);
-@@ -1019,12 +1019,11 @@ void QMailFilterMessageSet::messagesUpdated(const QMailMessageIdList &ids)
+@@ -1019,12 +1027,20 @@ void QMailFilterMessageSet::messagesUpdated(const QMailMessageIdList &ids)
      QMailMessageKey key(messageKey());
      if (!key.isNonMatching()) {
          QSet<QMailMessageId>& _messageIds = d->_messageIds;
--        QSet<QMailMessageId> updatedIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailMessageId> updatedIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#else
 +        QSet<QMailMessageId> updatedIds = QSet<QMailMessageId>::fromList(ids);
++#endif
  
          // Find which of the updated messages should be in our set
          QMailMessageKey idFilter(QMailMessageKey::id(ids));
--        const QMailMessageIdList filteredIds = QMailStore::instance()->queryMessages(key & idFilter);
--        QSet<QMailMessageId> matchingIds = QSet<QMailMessageId>(filteredIds.constBegin(), filteredIds.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QMailMessageIdList filteredIds = QMailStore::instance()->queryMessages(key & idFilter);
+         QSet<QMailMessageId> matchingIds = QSet<QMailMessageId>(filteredIds.constBegin(), filteredIds.constEnd());
++#else
 +        QSet<QMailMessageId> matchingIds = QSet<QMailMessageId>::fromList(QMailStore::instance()->queryMessages(key & idFilter));
++#endif
  
          QSet<QMailMessageId> presentIds = updatedIds;
          QSet<QMailMessageId> absentIds = updatedIds;
-@@ -1073,8 +1072,7 @@ void QMailFilterMessageSet::resyncState()
+@@ -1073,8 +1089,12 @@ void QMailFilterMessageSet::resyncState()
      Q_D(QMailFilterMessageSet);
  
      if (d->_minimized) {
--        const QMailMessageIdList ids = QMailStore::instance()->queryMessages(messageKey());
--        d->_messageIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QMailMessageIdList ids = QMailStore::instance()->queryMessages(messageKey());
+         d->_messageIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#else
 +        d->_messageIds = QSet<QMailMessageId>::fromList(QMailStore::instance()->queryMessages(messageKey()));
++#endif
      } else {
          d->_messageIds.clear();
      }
-@@ -1097,8 +1095,7 @@ void QMailFilterMessageSet::reset()
+@@ -1097,8 +1117,12 @@ void QMailFilterMessageSet::reset()
          disconnect(model(), &QMailMessageSetModel::folderContentsModified,
                     this, &QMailFilterMessageSet::folderContentsModified);
  
--        const QMailMessageIdList ids = QMailStore::instance()->queryMessages(messageKey());
--        d->_messageIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QMailMessageIdList ids = QMailStore::instance()->queryMessages(messageKey());
+         d->_messageIds = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#else
 +        d->_messageIds = QSet<QMailMessageId>::fromList(QMailStore::instance()->queryMessages(messageKey()));
++#endif
  
          connect(model(), &QMailMessageSetModel::messagesAdded,
                  this, &QMailFilterMessageSet::messagesAdded);
 diff --git a/src/libraries/qmfclient/qmailmessagethreadedmodel.cpp b/src/libraries/qmfclient/qmailmessagethreadedmodel.cpp
-index 60b312cb..f582ce7e 100644
+index 60b312cb..c989ca0b 100644
 --- a/src/libraries/qmfclient/qmailmessagethreadedmodel.cpp
 +++ b/src/libraries/qmfclient/qmailmessagethreadedmodel.cpp
-@@ -543,13 +543,12 @@ bool QMailMessageThreadedModelPrivate::processMessagesUpdated(const QMailMessage
+@@ -543,13 +543,25 @@ bool QMailMessageThreadedModelPrivate::processMessagesUpdated(const QMailMessage
  
  bool QMailMessageThreadedModelPrivate::updateMessages(const QMailMessageIdList &ids)
  {
--    QSet<QMailMessageId> existingIds(_currentIds.constBegin(), _currentIds.constEnd());
--    existingIds.unite(QSet<QMailMessageId>(ids.constBegin(), ids.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailMessageId> existingIds(_currentIds.constBegin(), _currentIds.constEnd());
+     existingIds.unite(QSet<QMailMessageId>(ids.constBegin(), ids.constEnd()));
++#else
 +    QSet<QMailMessageId> existingIds(_currentIds.toSet());
++#endif
  
--    QMailMessageKey idKey(QMailMessageKey::id(existingIds.values()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QMailMessageKey idKey(QMailMessageKey::id(existingIds.values()));
++#else
 +    QMailMessageKey idKey(QMailMessageKey::id((existingIds + ids.toSet()).toList()));
++#endif
      QMailMessageIdList newIds(QMailStore::instance()->queryMessages(_key & idKey, _sortKey, _limit));
  
--    QSet<QMailMessageId> currentIds(newIds.constBegin(), newIds.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailMessageId> currentIds(newIds.constBegin(), newIds.constEnd());
++#else
 +    QSet<QMailMessageId> currentIds(newIds.toSet());
++#endif
  
      // Find which of the messages we must add and remove
      QMailMessageIdList additionIds;
-@@ -649,10 +648,7 @@ bool QMailMessageThreadedModelPrivate::updateMessages(const QMailMessageIdList &
+@@ -649,10 +661,14 @@ bool QMailMessageThreadedModelPrivate::updateMessages(const QMailMessageIdList &
      removeMessages(temporaryRemovalIds, &readditionIds);
  
      // Find the locations for the added and reinserted messages
--    QSet<QMailMessageId> uniqueIds(additionIds.constBegin(), additionIds.constEnd());
--    uniqueIds.unite(QSet<QMailMessageId>(temporaryRemovalIds.constBegin(), temporaryRemovalIds.constEnd()));
--    uniqueIds.unite(QSet<QMailMessageId>(readditionIds.constBegin(), readditionIds.constEnd()));
--    addMessages(uniqueIds.values());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailMessageId> uniqueIds(additionIds.constBegin(), additionIds.constEnd());
+     uniqueIds.unite(QSet<QMailMessageId>(temporaryRemovalIds.constBegin(), temporaryRemovalIds.constEnd()));
+     uniqueIds.unite(QSet<QMailMessageId>(readditionIds.constBegin(), readditionIds.constEnd()));
+     addMessages(uniqueIds.values());
++#else
 +    addMessages((additionIds.toSet() + temporaryRemovalIds.toSet() + readditionIds.toSet()).toList());
++#endif
  
      return true;
  }
-@@ -724,7 +720,7 @@ bool QMailMessageThreadedModelPrivate::removeMessages(const QMailMessageIdList &
-     }
- 
-     if (readditions) {
--        *readditions = childIds.values();
-+        *readditions = childIds.toList();
-     }
- 
-     return true;
 diff --git a/src/libraries/qmfclient/qmailstore.cpp b/src/libraries/qmfclient/qmailstore.cpp
-index b85f4a1e..9f1b8135 100644
+index b85f4a1e..c958436d 100644
 --- a/src/libraries/qmfclient/qmailstore.cpp
 +++ b/src/libraries/qmfclient/qmailstore.cpp
-@@ -1255,8 +1255,7 @@ void QMailStore::emitAccountNotification(ChangeType type, const QMailAccountIdLi
+@@ -1255,8 +1255,12 @@ void QMailStore::emitAccountNotification(ChangeType type, const QMailAccountIdLi
      Q_ASSERT(!ids.contains(QMailAccountId()));
      if (!ids.isEmpty()) {
          // Ensure there are no duplicates in the list
--        const QSet<QMailAccountId> uids(ids.constBegin(), ids.constEnd());
--        QMailAccountIdList idList(uids.constBegin(), uids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QMailAccountId> uids(ids.constBegin(), ids.constEnd());
+         QMailAccountIdList idList(uids.constBegin(), uids.constEnd());
++#else
 +        QMailAccountIdList idList(ids.toSet().toList());
++#endif
  
          d->notifyAccountsChange(type, idList);
  
-@@ -1286,8 +1285,7 @@ void QMailStore::emitFolderNotification(ChangeType type, const QMailFolderIdList
+@@ -1286,8 +1290,12 @@ void QMailStore::emitFolderNotification(ChangeType type, const QMailFolderIdList
      Q_ASSERT(!ids.contains(QMailFolderId()));
      if (!ids.isEmpty()) {
          // Ensure there are no duplicates in the list
--        const QSet<QMailFolderId> uids(ids.constBegin(), ids.constEnd());
--        QMailFolderIdList idList(uids.constBegin(), uids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QMailFolderId> uids(ids.constBegin(), ids.constEnd());
+         QMailFolderIdList idList(uids.constBegin(), uids.constEnd());
++#else
 +        QMailFolderIdList idList(ids.toSet().toList());
++#endif
  
          d->notifyFoldersChange(type, idList);
  
-@@ -1317,8 +1315,7 @@ void QMailStore::emitThreadNotification(ChangeType type, const QMailThreadIdList
+@@ -1317,8 +1325,12 @@ void QMailStore::emitThreadNotification(ChangeType type, const QMailThreadIdList
      Q_ASSERT(!ids.contains(QMailThreadId()));
      if (!ids.isEmpty()) {
          // Ensure there are no duplicates in the list
--        const QSet<QMailThreadId> uids(ids.constBegin(), ids.constEnd());
--        QMailThreadIdList idList(uids.constBegin(), uids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QMailThreadId> uids(ids.constBegin(), ids.constEnd());
+         QMailThreadIdList idList(uids.constBegin(), uids.constEnd());
++#else
 +        QMailThreadIdList idList(ids.toSet().toList());
++#endif
  
          d->notifyThreadsChange(type, idList);
  
-@@ -1348,8 +1345,7 @@ void QMailStore::emitMessageNotification(ChangeType type, const QMailMessageIdLi
+@@ -1348,8 +1360,12 @@ void QMailStore::emitMessageNotification(ChangeType type, const QMailMessageIdLi
      Q_ASSERT(!ids.contains(QMailMessageId()));
      if (!ids.isEmpty()) {
          // Ensure there are no duplicates in the list
--        const QSet<QMailMessageId> uids(ids.constBegin(), ids.constEnd());
--        QMailMessageIdList idList(uids.constBegin(), uids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QMailMessageId> uids(ids.constBegin(), ids.constEnd());
+         QMailMessageIdList idList(uids.constBegin(), uids.constEnd());
++#else
 +        QMailMessageIdList idList(ids.toSet().toList());
++#endif
  
          d->notifyMessagesChange(type, idList);
  
-@@ -1420,8 +1416,7 @@ void QMailStore::emitRemovalRecordNotification(ChangeType type, const QMailAccou
+@@ -1420,8 +1436,12 @@ void QMailStore::emitRemovalRecordNotification(ChangeType type, const QMailAccou
  {
      if (!ids.isEmpty()) {
          // Ensure there are no duplicates in the list
--        const QSet<QMailAccountId> uids(ids.constBegin(), ids.constEnd());
--        QMailAccountIdList idList(uids.constBegin(), uids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QSet<QMailAccountId> uids(ids.constBegin(), ids.constEnd());
+         QMailAccountIdList idList(uids.constBegin(), uids.constEnd());
++#else
 +        QMailAccountIdList idList(ids.toSet().toList());
++#endif
  
          d->notifyMessageRemovalRecordsChange(type, idList);
  
 diff --git a/src/libraries/qmfclient/qmailstorenotifier_p.cpp b/src/libraries/qmfclient/qmailstorenotifier_p.cpp
-index 3664b072..e60e0d97 100644
+index 3664b072..3a753a62 100644
 --- a/src/libraries/qmfclient/qmailstorenotifier_p.cpp
 +++ b/src/libraries/qmfclient/qmailstorenotifier_p.cpp
-@@ -174,7 +174,7 @@ void QMailStoreNotifier::notifyAccountsChange(QMailStore::ChangeType changeType,
+@@ -174,7 +174,11 @@ void QMailStoreNotifier::notifyAccountsChange(QMailStore::ChangeType changeType,
              flushTimer.start();
          }
  
--        QSet<QMailAccountId> idsSet = QSet<QMailAccountId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailAccountId> idsSet = QSet<QMailAccountId>(ids.constBegin(), ids.constEnd());
++#else
 +        QSet<QMailAccountId> idsSet = QSet<QMailAccountId>::fromList(ids);
++#endif
          switch (changeType) {
          case QMailStore::Added:
              addAccountsBuffer += idsSet;
-@@ -208,7 +208,7 @@ void QMailStoreNotifier::notifyMessagesChange(QMailStore::ChangeType changeType,
+@@ -208,7 +212,11 @@ void QMailStoreNotifier::notifyMessagesChange(QMailStore::ChangeType changeType,
              flushTimer.start();
          }
  
--        QSet<QMailMessageId> idsSet = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailMessageId> idsSet = QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#else
 +        QSet<QMailMessageId> idsSet = QSet<QMailMessageId>::fromList(ids);
++#endif
          switch (changeType) {
          case QMailStore::Added:
              addMessagesBuffer += idsSet;
-@@ -280,7 +280,7 @@ void QMailStoreNotifier::notifyMessagesDataChange(const QMailMessageIdList& ids,
+@@ -280,7 +288,11 @@ void QMailStoreNotifier::notifyMessagesDataChange(const QMailMessageIdList& ids,
              flushTimer.start();
          }
  
--        MessagesProperties props(QPair<QMailMessageKey::Properties, QMailMessageMetaData>(properties, data), QSet<QMailMessageId>(ids.constBegin(), ids.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         MessagesProperties props(QPair<QMailMessageKey::Properties, QMailMessageMetaData>(properties, data), QSet<QMailMessageId>(ids.constBegin(), ids.constEnd()));
++#else
 +        MessagesProperties props(QPair<QMailMessageKey::Properties, QMailMessageMetaData>(properties, data), ids.toSet());
++#endif
          messagesPropertiesBuffer.append(props);
  
      } else {
-@@ -300,7 +300,7 @@ void QMailStoreNotifier::notifyMessagesDataChange(const QMailMessageIdList& ids,
+@@ -300,7 +312,11 @@ void QMailStoreNotifier::notifyMessagesDataChange(const QMailMessageIdList& ids,
          }
  
          MessagesStatus messageStatus(status, set);
--        messagesStatusBuffer[messageStatus] += QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         messagesStatusBuffer[messageStatus] += QSet<QMailMessageId>(ids.constBegin(), ids.constEnd());
++#else
 +        messagesStatusBuffer[messageStatus] += ids.toSet();
++#endif
  
      } else {
          emit ipcAdaptor->messageStatusChanged(ids, status, set);
-@@ -318,7 +318,7 @@ void QMailStoreNotifier::notifyThreadsChange(QMailStore::ChangeType changeType,
+@@ -318,7 +334,11 @@ void QMailStoreNotifier::notifyThreadsChange(QMailStore::ChangeType changeType,
              flushTimer.start();
          }
  
--        QSet<QMailThreadId> idsSet = QSet<QMailThreadId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailThreadId> idsSet = QSet<QMailThreadId>(ids.constBegin(), ids.constEnd());
++#else
 +        QSet<QMailThreadId> idsSet = QSet<QMailThreadId>::fromList(ids);
++#endif
          switch (changeType) {
          case QMailStore::Added:
              addThreadsBuffer += idsSet;
-@@ -352,7 +352,7 @@ void QMailStoreNotifier::notifyFoldersChange(QMailStore::ChangeType changeType,
+@@ -352,7 +372,11 @@ void QMailStoreNotifier::notifyFoldersChange(QMailStore::ChangeType changeType,
              flushTimer.start();
          }
  
--        QSet<QMailFolderId> idsSet = QSet<QMailFolderId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailFolderId> idsSet = QSet<QMailFolderId>(ids.constBegin(), ids.constEnd());
++#else
 +        QSet<QMailFolderId> idsSet = QSet<QMailFolderId>::fromList(ids);
++#endif
          switch (changeType) {
          case QMailStore::Added:
              addFoldersBuffer += idsSet;
-@@ -386,7 +386,7 @@ void QMailStoreNotifier::notifyMessageRemovalRecordsChange(QMailStore::ChangeTyp
+@@ -386,7 +410,11 @@ void QMailStoreNotifier::notifyMessageRemovalRecordsChange(QMailStore::ChangeTyp
              flushTimer.start();
          }
  
--        QSet<QMailAccountId> idsSet = QSet<QMailAccountId>(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailAccountId> idsSet = QSet<QMailAccountId>(ids.constBegin(), ids.constEnd());
++#else
 +        QSet<QMailAccountId> idsSet = QSet<QMailAccountId>::fromList(ids);
++#endif
          switch (changeType)
          {
          case QMailStore::Added:
-@@ -424,7 +424,7 @@ void QMailStoreNotifier::notifyTransmissionInProgress(const QMailAccountIdList&
+@@ -424,7 +452,11 @@ void QMailStoreNotifier::notifyTransmissionInProgress(const QMailAccountIdList&
  
  bool QMailStoreNotifier::setRetrievalInProgress(const QMailAccountIdList& ids)
  {
--    QSet<QMailAccountId> idSet(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailAccountId> idSet(ids.constBegin(), ids.constEnd());
++#else
 +    QSet<QMailAccountId> idSet(ids.toSet());
++#endif
      if ((idSet != retrievalInProgressIds) || !retrievalSetInitialized) {
          retrievalInProgressIds = idSet;
          retrievalSetInitialized = true;
-@@ -436,7 +436,7 @@ bool QMailStoreNotifier::setRetrievalInProgress(const QMailAccountIdList& ids)
+@@ -436,7 +468,11 @@ bool QMailStoreNotifier::setRetrievalInProgress(const QMailAccountIdList& ids)
  
  bool QMailStoreNotifier::setTransmissionInProgress(const QMailAccountIdList& ids)
  {
--    QSet<QMailAccountId> idSet(ids.constBegin(), ids.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailAccountId> idSet(ids.constBegin(), ids.constEnd());
++#else
 +    QSet<QMailAccountId> idSet(ids.toSet());
++#endif
      if ((idSet != transmissionInProgressIds) || !transmissionSetInitialized) {
          transmissionInProgressIds = idSet;
          transmissionSetInitialized = true;
 diff --git a/src/libraries/qmfclient/qmailtimestamp.cpp b/src/libraries/qmfclient/qmailtimestamp.cpp
-index bcb18710..3f4a60da 100644
+index bcb18710..781440a2 100644
 --- a/src/libraries/qmfclient/qmailtimestamp.cpp
 +++ b/src/libraries/qmfclient/qmailtimestamp.cpp
-@@ -120,7 +120,7 @@ QMailTimeStampPrivate::QMailTimeStampPrivate(const QString& timeText)
+@@ -120,7 +120,11 @@ QMailTimeStampPrivate::QMailTimeStampPrivate(const QString& timeText)
  
      // Extract the date/time elements
      uncommented = uncommented.trimmed();
--    QStringList tokens = uncommented.split(QChar::Space, Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QStringList tokens = uncommented.split(QChar::Space, Qt::SkipEmptyParts);
++#else
 +    QStringList tokens = uncommented.split(QChar::Space, QString::SkipEmptyParts);
++#endif
  
      int tokenCount = tokens.count();
      if ( tokenCount > 0 ) {
 diff --git a/src/libraries/qmfclient/support/qmailnamespace.cpp b/src/libraries/qmfclient/support/qmailnamespace.cpp
-index 023edeaf..39541fbc 100644
+index 023edeaf..ea44c774 100644
 --- a/src/libraries/qmfclient/support/qmailnamespace.cpp
 +++ b/src/libraries/qmfclient/support/qmailnamespace.cpp
-@@ -388,10 +388,10 @@ static QMap<QByteArray, QStringList> standardFolderTranslations()
+@@ -388,10 +388,18 @@ static QMap<QByteArray, QStringList> standardFolderTranslations()
      QTextStream in(&file);
      while (!in.atEnd()) {
          QString line = in.readLine();
--        QStringList list = line.split(QLatin1Char('='), Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QStringList list = line.split(QLatin1Char('='), Qt::SkipEmptyParts);
++#else
 +        QStringList list = line.split(QLatin1Char('='), QString::SkipEmptyParts);
++#endif
          QString folderName = list.at(0);
          QString transList = list.at(1);
--        QStringList translations = transList.split(QLatin1Char(','), Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QStringList translations = transList.split(QLatin1Char(','), Qt::SkipEmptyParts);
++#else
 +        QStringList translations = transList.split(QLatin1Char(','), QString::SkipEmptyParts);
++#endif
  
          if (folderName == QLatin1String("inbox")) {
              folderTranslations.insert("inbox", translations);
 diff --git a/src/plugins/messageservices/imap/imapconfiguration.cpp b/src/plugins/messageservices/imap/imapconfiguration.cpp
-index 810bfe75..99b4fbeb 100644
+index 810bfe75..ae161c13 100644
 --- a/src/plugins/messageservices/imap/imapconfiguration.cpp
 +++ b/src/plugins/messageservices/imap/imapconfiguration.cpp
-@@ -145,7 +145,7 @@ bool ImapConfiguration::intervalCheckRoamingEnabled() const
+@@ -145,7 +145,11 @@ bool ImapConfiguration::intervalCheckRoamingEnabled() const
  
  QStringList ImapConfiguration::capabilities() const
  {
--    return value("capabilities").split(QChar(' '), Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     return value("capabilities").split(QChar(' '), Qt::SkipEmptyParts);
++#else
 +    return value("capabilities").split(QChar(' '), QString::SkipEmptyParts);
++#endif
  }
  
  void ImapConfiguration::setCapabilities(const QStringList &s)
 diff --git a/src/plugins/messageservices/imap/imapprotocol.cpp b/src/plugins/messageservices/imap/imapprotocol.cpp
-index 8732a429..883d85a5 100644
+index 8732a429..80268b9e 100644
 --- a/src/plugins/messageservices/imap/imapprotocol.cpp
 +++ b/src/plugins/messageservices/imap/imapprotocol.cpp
-@@ -533,10 +533,10 @@ void ImapState::untaggedResponse(ImapContext *c, const QString &line)
+@@ -533,10 +533,18 @@ void ImapState::untaggedResponse(ImapContext *c, const QString &line)
      } else if (line.indexOf("[CAPABILITY", 0) != -1) {
          int start = 0;
          QString temp = token(line, '[', ']', &start);
--        QStringList capabilities = temp.mid(12).trimmed().split(' ', Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QStringList capabilities = temp.mid(12).trimmed().split(' ', Qt::SkipEmptyParts);
++#else
 +        QStringList capabilities = temp.mid(12).trimmed().split(' ', QString::SkipEmptyParts);
++#endif
          c->protocol()->setCapabilities(capabilities);
      } else if (line.indexOf("* CAPABILITY ", 0) != -1) {
--        QStringList capabilities = line.mid(13).trimmed().split(' ', Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QStringList capabilities = line.mid(13).trimmed().split(' ', Qt::SkipEmptyParts);
++#else
 +        QStringList capabilities = line.mid(13).trimmed().split(' ', QString::SkipEmptyParts);
++#endif
          c->protocol()->setCapabilities(capabilities);
      }
  
-@@ -656,7 +656,7 @@ void CapabilityState::untaggedResponse(ImapContext *c, const QString &line)
+@@ -656,7 +664,11 @@ void CapabilityState::untaggedResponse(ImapContext *c, const QString &line)
  {
      QStringList capabilities;
      if (line.startsWith(QLatin1String("* CAPABILITY"))) {
--        capabilities = line.mid(12).trimmed().split(' ', Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         capabilities = line.mid(12).trimmed().split(' ', Qt::SkipEmptyParts);
++#else
 +        capabilities = line.mid(12).trimmed().split(' ', QString::SkipEmptyParts);
++#endif
          c->protocol()->setCapabilities(capabilities);
      } else {
          ImapState::untaggedResponse(c, line);
-@@ -791,7 +791,7 @@ void LoginState::taggedResponse(ImapContext *c, const QString &line)
+@@ -791,7 +803,11 @@ void LoginState::taggedResponse(ImapContext *c, const QString &line)
      if (line.indexOf("[CAPABILITY", Qt::CaseInsensitive) != -1) {
          int start = 0;
          QString temp = token(line, '[', ']', &start);
--        QStringList capabilities = temp.mid(12).trimmed().split(' ', Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QStringList capabilities = temp.mid(12).trimmed().split(' ', Qt::SkipEmptyParts);
++#else
 +        QStringList capabilities = temp.mid(12).trimmed().split(' ', QString::SkipEmptyParts);
++#endif
          c->protocol()->setCapabilities(capabilities);
      }
  
-@@ -1620,7 +1620,7 @@ void SelectedState::untaggedResponse(ImapContext *c, const QString &line)
+@@ -1620,7 +1636,11 @@ void SelectedState::untaggedResponse(ImapContext *c, const QString &line)
      } else if (line.indexOf("PERMANENTFLAGS", 0, Qt::CaseInsensitive) != -1) {
          int start = 0;
          QString temp = token(line, '(', ')', &start);
--        c->setPermanentFlags(temp.split(' ', Qt::SkipEmptyParts));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         c->setPermanentFlags(temp.split(' ', Qt::SkipEmptyParts));
++#else
 +        c->setPermanentFlags(temp.split(' ', QString::SkipEmptyParts));
++#endif
      } else if (line.indexOf("EXPUNGE", 0, Qt::CaseInsensitive) != -1) {
          quint32 exists = c->exists();
          if (exists > 0) {
-diff --git a/src/plugins/messageservices/imap/imapservice.cpp b/src/plugins/messageservices/imap/imapservice.cpp
-index 12a81a4a..92b1474a 100644
---- a/src/plugins/messageservices/imap/imapservice.cpp
-+++ b/src/plugins/messageservices/imap/imapservice.cpp
-@@ -1241,7 +1241,7 @@ bool ImapService::Source::prepareMessages(const QList<QPair<QMailMessagePart::Lo
-         bool external(false);
- 
-         // Are these messages being resolved for internal or external references?
--        QMailMessageKey key(QMailMessageKey::id(referringIds.values()));
-+        QMailMessageKey key(QMailMessageKey::id(referringIds.toList()));
-         QMailMessageKey::Properties props(QMailMessageKey::Id | QMailMessageKey::ParentAccountId | QMailMessageKey::Status);
- 
-         for (const QMailMessageMetaData &metaData : QMailStore::instance()->messagesMetaData(key, props)) {
 diff --git a/src/plugins/messageservices/imap/imapstrategy.cpp b/src/plugins/messageservices/imap/imapstrategy.cpp
-index fbd9a9b5..e6facd75 100644
+index fbd9a9b5..e6b7ae63 100644
 --- a/src/plugins/messageservices/imap/imapstrategy.cpp
 +++ b/src/plugins/messageservices/imap/imapstrategy.cpp
-@@ -349,15 +349,13 @@ QSet<QMailFolderId> foldersApplicableTo(QMailMessageKey const& messagekey, QSet<
+@@ -349,15 +349,25 @@ QSet<QMailFolderId> foldersApplicableTo(QMailMessageKey const& messagekey, QSet<
                      if (arg.op == QMailKey::Equal || arg.op == QMailKey::Includes) {
                          Q_ASSERT(arg.valueList.count() == 1);
                          Q_ASSERT(arg.valueList[0].canConvert<QMailFolderId>());
--                        const auto ancestorFolders = QMailStore::instance()->queryFolders(
--                                QMailFolderKey::ancestorFolderIds(arg.valueList[0].value<QMailFolderId>()));
--                        included.unite(QSet<QMailFolderId>(ancestorFolders.constBegin(), ancestorFolders.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                         const auto ancestorFolders = QMailStore::instance()->queryFolders(
+                                 QMailFolderKey::ancestorFolderIds(arg.valueList[0].value<QMailFolderId>()));
+                         included.unite(QSet<QMailFolderId>(ancestorFolders.constBegin(), ancestorFolders.constEnd()));
++#else
 +                        included.unite(QMailStore::instance()->queryFolders(
 +                                QMailFolderKey::ancestorFolderIds(arg.valueList[0].value<QMailFolderId>())).toSet());
++#endif
                      } else if (arg.op == QMailKey::NotEqual || arg.op == QMailKey::Excludes) {
                          Q_ASSERT(arg.valueList.count() == 1);
                          Q_ASSERT(arg.valueList[0].canConvert<QMailFolderId>());
--                        const auto ancestorFolders = QMailStore::instance()->queryFolders(
--                                QMailFolderKey::ancestorFolderIds(arg.valueList[0].value<QMailFolderId>()));
--                        excluded.unite(QSet<QMailFolderId>(ancestorFolders.constBegin(), ancestorFolders.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                         const auto ancestorFolders = QMailStore::instance()->queryFolders(
+                                 QMailFolderKey::ancestorFolderIds(arg.valueList[0].value<QMailFolderId>()));
+                         excluded.unite(QSet<QMailFolderId>(ancestorFolders.constBegin(), ancestorFolders.constEnd()));
++#else
 +                        excluded.unite(QMailStore::instance()->queryFolders(
 +                                QMailFolderKey::ancestorFolderIds(arg.valueList[0].value<QMailFolderId>())).toSet());
++#endif
                      } else {
                          Q_ASSERT(false);
                      }
-@@ -367,15 +365,13 @@ QSet<QMailFolderId> foldersApplicableTo(QMailMessageKey const& messagekey, QSet<
+@@ -367,15 +377,25 @@ QSet<QMailFolderId> foldersApplicableTo(QMailMessageKey const& messagekey, QSet<
                      if (arg.op == QMailKey::Equal || arg.op == QMailKey::Includes) {
                          Q_ASSERT(arg.valueList.count() == 1);
                          Q_ASSERT(arg.valueList[0].canConvert<QMailAccountId>());
--                        const auto parentAccountFolders = QMailStore::instance()->queryFolders(
--                                QMailFolderKey::parentAccountId(arg.valueList[0].value<QMailAccountId>()));
--                        included.unite(QSet<QMailFolderId>(parentAccountFolders.constBegin(), parentAccountFolders.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                         const auto parentAccountFolders = QMailStore::instance()->queryFolders(
+                                 QMailFolderKey::parentAccountId(arg.valueList[0].value<QMailAccountId>()));
+                         included.unite(QSet<QMailFolderId>(parentAccountFolders.constBegin(), parentAccountFolders.constEnd()));
++#else
 +                        included.unite(QMailStore::instance()->queryFolders(
 +                                QMailFolderKey::parentAccountId(arg.valueList[0].value<QMailAccountId>())).toSet());
++#endif
                      } else if (arg.op == QMailKey::NotEqual || arg.op == QMailKey::Excludes) {
                          Q_ASSERT(arg.valueList.count() == 1);
                          Q_ASSERT(arg.valueList[0].canConvert<QMailAccountId>());
--                        const auto parentAccountFolders = QMailStore::instance()->queryFolders(
--                                QMailFolderKey::parentAccountId(arg.valueList[0].value<QMailAccountId>()));
--                        excluded.unite(QSet<QMailFolderId>(parentAccountFolders.constBegin(), parentAccountFolders.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                         const auto parentAccountFolders = QMailStore::instance()->queryFolders(
+                                 QMailFolderKey::parentAccountId(arg.valueList[0].value<QMailAccountId>()));
+                         excluded.unite(QSet<QMailFolderId>(parentAccountFolders.constBegin(), parentAccountFolders.constEnd()));
++#else
 +                        excluded.unite(QMailStore::instance()->queryFolders(
 +                                QMailFolderKey::parentAccountId(arg.valueList[0].value<QMailAccountId>())).toSet());
++#endif
                      } else {
                          Q_ASSERT(false);
                      }
-@@ -1924,9 +1920,9 @@ void ImapSearchMessageStrategy::folderListCompleted(ImapStrategyContextBase *con
+@@ -1924,7 +1944,11 @@ void ImapSearchMessageStrategy::folderListCompleted(ImapStrategyContextBase *con
          _limit = -1;
          _count = false;
      } else {
--        QSet<QMailFolderId> accountFolders(_mailboxList.constBegin(), _mailboxList.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailFolderId> accountFolders(_mailboxList.constBegin(), _mailboxList.constEnd());
++#else
 +        QSet<QMailFolderId> accountFolders(_mailboxList.toSet());
++#endif
  
--        QMailFolderIdList foldersToSearch(foldersApplicableTo(_searches.first().criteria, accountFolders).values());
-+        QMailFolderIdList foldersToSearch(foldersApplicableTo(_searches.first().criteria, accountFolders).toList());
+         QMailFolderIdList foldersToSearch(foldersApplicableTo(_searches.first().criteria, accountFolders).values());
  
-         if (foldersToSearch.isEmpty()) {
-             ImapRetrieveFolderListStrategy::folderListCompleted(context);
 diff --git a/src/plugins/messageservices/imap/integerregion.cpp b/src/plugins/messageservices/imap/integerregion.cpp
-index 700c6680..43a76521 100644
+index 700c6680..9f56afed 100644
 --- a/src/plugins/messageservices/imap/integerregion.cpp
 +++ b/src/plugins/messageservices/imap/integerregion.cpp
-@@ -87,7 +87,7 @@ IntegerRegion::IntegerRegion(const QString &uidString)
+@@ -87,7 +87,11 @@ IntegerRegion::IntegerRegion(const QString &uidString)
  {
      // Performance note currently O(n^2), n = uids.count()
      // TODO: sort uids in uidString if they are not already sorted
--    QStringList rangeList = uidString.split(",", Qt::SkipEmptyParts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QStringList rangeList = uidString.split(",", Qt::SkipEmptyParts);
++#else
 +    QStringList rangeList = uidString.split(",", QString::SkipEmptyParts);
++#endif
      foreach (const QString &s, rangeList) {
          bool ok = false;
          int index = s.indexOf(":");
 diff --git a/src/plugins/messageservices/smtp/smtpclient.cpp b/src/plugins/messageservices/smtp/smtpclient.cpp
-index 7bca65a1..8a886791 100644
+index 18073768..6e602be8 100644
 --- a/src/plugins/messageservices/smtp/smtpclient.cpp
 +++ b/src/plugins/messageservices/smtp/smtpclient.cpp
-@@ -540,7 +540,7 @@ void SmtpClient::nextAction(const QString &response)
+@@ -549,7 +549,11 @@ void SmtpClient::nextAction(const QString &response)
                      QStringList authCaps;
                      foreach (QString const& capability, capabilities) {
                          if (capability.startsWith("AUTH", Qt::CaseInsensitive)) {
--                            authCaps.append(capability.split(" ", Qt::SkipEmptyParts));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                             authCaps.append(capability.split(" ", Qt::SkipEmptyParts));
++#else
 +                            authCaps.append(capability.split(" ", QString::SkipEmptyParts));
++#endif
                          }
                      }
                      QMail::SaslMechanism authType = QMailAuthenticator::authFromCapabilities(authCaps);
 diff --git a/src/tools/messageserver/servicehandler.cpp b/src/tools/messageserver/servicehandler.cpp
-index 0f2e0beb..c58eedc5 100644
+index 0f2e0beb..dd3ef9a9 100644
 --- a/src/tools/messageserver/servicehandler.cpp
 +++ b/src/tools/messageserver/servicehandler.cpp
-@@ -956,11 +956,6 @@ QSet<QMailMessageService*> ServiceHandler::sourceServiceSet(const QSet<QMailAcco
+@@ -956,10 +956,12 @@ QSet<QMailMessageService*> ServiceHandler::sourceServiceSet(const QSet<QMailAcco
      return services;
  }
  
--QSet<QMailMessageService*> ServiceHandler::sourceServiceSet(const QMailAccountIdList &ids) const
--{
--    return sourceServiceSet(QSet<QMailAccountId>(ids.constBegin(), ids.constEnd()));
--}
--
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+ QSet<QMailMessageService*> ServiceHandler::sourceServiceSet(const QMailAccountIdList &ids) const
+ {
+     return sourceServiceSet(QSet<QMailAccountId>(ids.constBegin(), ids.constEnd()));
+ }
++#endif
+ 
  QSet<QMailMessageService*> ServiceHandler::sinkServiceSet(const QMailAccountId &id) const
  {
-     QSet<QMailMessageService*> services;
-@@ -1225,12 +1220,10 @@ void ServiceHandler::expireAction()
+@@ -1225,12 +1227,20 @@ void ServiceHandler::expireAction()
                      }
  
                      if (retrievalSetModified) {
--                        QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(),
--                                                                                          _retrievalAccountIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                         QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(),
+                                                                                           _retrievalAccountIds.constEnd()));
++#else
 +                        QMailStore::instance()->setRetrievalInProgress(_retrievalAccountIds.toList());
++#endif
                      }
                      if (transmissionSetModified) {
--                        QMailStore::instance()->setTransmissionInProgress(QMailAccountIdList(_transmissionAccountIds.constBegin(),
--                                                                                             _transmissionAccountIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                         QMailStore::instance()->setTransmissionInProgress(QMailAccountIdList(_transmissionAccountIds.constBegin(),
+                                                                                              _transmissionAccountIds.constEnd()));
++#else
 +                        QMailStore::instance()->setTransmissionInProgress(_transmissionAccountIds.toList());
++#endif
                      }
  
                      mActiveActions.erase(it);
-@@ -1239,7 +1232,7 @@ void ServiceHandler::expireAction()
+@@ -1239,7 +1249,11 @@ void ServiceHandler::expireAction()
                  mActionExpiry.removeFirst();
  
                  // Restart the service(s) for each of these accounts
--                QMailAccountIdList ids(serviceAccounts.constBegin(), serviceAccounts.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+                 QMailAccountIdList ids(serviceAccounts.constBegin(), serviceAccounts.constEnd());
++#else
 +                QMailAccountIdList ids(serviceAccounts.toList());
++#endif
                  deregisterAccountServices(ids, QMailServiceAction::Status::ErrTimeout, tr("Request is not progressing"));
                  registerAccountServices(ids);
  
-@@ -1305,12 +1298,10 @@ void ServiceHandler::cancelTransfer(quint64 action)
+@@ -1305,12 +1319,20 @@ void ServiceHandler::cancelTransfer(quint64 action)
          }
  
          if (retrievalSetModified) {
--            QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(),
--                                                                              _retrievalAccountIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+             QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(),
+                                                                               _retrievalAccountIds.constEnd()));
++#else
 +            QMailStore::instance()->setRetrievalInProgress(_retrievalAccountIds.toList());
++#endif
          }
          if (transmissionSetModified) {
--            QMailStore::instance()->setTransmissionInProgress(QMailAccountIdList(_transmissionAccountIds.constBegin(),
--                                                                                 _transmissionAccountIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+             QMailStore::instance()->setTransmissionInProgress(QMailAccountIdList(_transmissionAccountIds.constBegin(),
+                                                                                  _transmissionAccountIds.constEnd()));
++#else
 +            QMailStore::instance()->setTransmissionInProgress(_transmissionAccountIds.toList());
++#endif
          }
  
          // The ActionData might have already been deleted by actionCompleted, triggered by cancelOperation
-@@ -1393,7 +1384,7 @@ void ServiceHandler::transmitMessages(quint64 action, const QMailAccountId &acco
+@@ -1393,7 +1415,11 @@ void ServiceHandler::transmitMessages(quint64 action, const QMailAccountId &acco
                   QList<QPair<QMailMessagePart::Location,
                               QMailMessagePart::Location> > > unresolvedLists(messageResolvers(unresolvedMessages));
  
--            sources = sourceServiceSet(unresolvedLists.keys());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+             sources = sourceServiceSet(unresolvedLists.keys());
++#else
 +            sources = sourceServiceSet(unresolvedLists.keys().toSet());
++#endif
  
              // Emit no signal after completing preparation
              enqueueRequest(new PrepareMessagesRequest(unresolvedLists), action,
-@@ -1444,7 +1435,7 @@ void ServiceHandler::transmitMessage(quint64 action, const QMailMessageId &messa
+@@ -1444,7 +1470,11 @@ void ServiceHandler::transmitMessage(quint64 action, const QMailMessageId &messa
                   QList<QPair<QMailMessagePart::Location,
                               QMailMessagePart::Location> > > unresolvedLists(messageResolvers(unresolvedMessages));
  
--            sources = sourceServiceSet(unresolvedLists.keys());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+             sources = sourceServiceSet(unresolvedLists.keys());
++#else
 +            sources = sourceServiceSet(unresolvedLists.keys().toSet());
++#endif
  
              // Emit no signal after completing preparation
              enqueueRequest(new PrepareMessagesRequest(unresolvedLists), action, sources,
-@@ -1807,7 +1798,7 @@ void ServiceHandler::retrieveMessages(quint64 action, const QMailMessageIdList &
+@@ -1807,7 +1837,11 @@ void ServiceHandler::retrieveMessages(quint64 action, const QMailMessageIdList &
  {
      QMap<QMailAccountId, QMailMessageIdList> messageLists(accountMessages(messageIds));
  
--    QSet<QMailMessageService*> sources(sourceServiceSet(messageLists.keys()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailMessageService*> sources(sourceServiceSet(messageLists.keys()));
++#else
 +    QSet<QMailMessageService*> sources(sourceServiceSet(messageLists.keys().toSet()));
++#endif
      if (sources.isEmpty()) {
          reportFailure(action, QMailServiceAction::Status::ErrNoConnection,
                        tr("Unable to retrieve messages for unconfigured account"),
-@@ -1843,7 +1834,7 @@ bool ServiceHandler::dispatchRetrieveMessages(Request *req)
+@@ -1843,7 +1877,11 @@ bool ServiceHandler::dispatchRetrieveMessages(Request *req)
          }
      }
  
--    QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(), _retrievalAccountIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(), _retrievalAccountIds.constEnd()));
++#else
 +    QMailStore::instance()->setRetrievalInProgress(_retrievalAccountIds.toList());
++#endif
      return true;
  }
  
-@@ -2059,7 +2050,7 @@ void ServiceHandler::onlineDeleteMessages(quint64 action, const QMailMessageIdLi
+@@ -2059,7 +2097,11 @@ void ServiceHandler::onlineDeleteMessages(quint64 action, const QMailMessageIdLi
          discardMessages(action, messageIds);
      } else {
          QMap<QMailAccountId, QMailMessageIdList> messageLists(accountMessages(messageIds));
--        sources = sourceServiceSet(messageLists.keys());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         sources = sourceServiceSet(messageLists.keys());
++#else
 +        sources = sourceServiceSet(messageLists.keys().toSet());
++#endif
          if (sources.isEmpty()) {
              reportFailure(action, QMailServiceAction::Status::ErrNoConnection,
                            tr("Unable to delete messages for unconfigured account"),
-@@ -2261,7 +2252,7 @@ void ServiceHandler::onlineMoveMessages(quint64 action, const QMailMessageIdList
+@@ -2261,7 +2303,11 @@ void ServiceHandler::onlineMoveMessages(quint64 action, const QMailMessageIdList
      QSet<QMailMessageService*> sources;
  
      QMap<QMailAccountId, QMailMessageIdList> messageLists(accountMessages(messageIds));
--    sources = sourceServiceSet(messageLists.keys());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     sources = sourceServiceSet(messageLists.keys());
++#else
 +    sources = sourceServiceSet(messageLists.keys().toSet());
++#endif
      if (sources.isEmpty()) {
          reportFailure(action, QMailServiceAction::Status::ErrNoConnection,
                        tr("Unable to move messages for unconfigured account"),
-@@ -2317,7 +2308,7 @@ void ServiceHandler::onlineFlagMessagesAndMoveToStandardFolder(quint64 action, c
+@@ -2317,7 +2363,11 @@ void ServiceHandler::onlineFlagMessagesAndMoveToStandardFolder(quint64 action, c
      QSet<QMailMessageService*> sources;
  
      QMap<QMailAccountId, QMailMessageIdList> messageLists(accountMessages(messageIds));
--    sources = sourceServiceSet(messageLists.keys());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     sources = sourceServiceSet(messageLists.keys());
++#else
 +    sources = sourceServiceSet(messageLists.keys().toSet());
++#endif
      if (sources.isEmpty()) {
          reportFailure(action, QMailServiceAction::Status::ErrNoConnection,
                        tr("Unable to flag messages for unconfigured account"),
-@@ -2767,7 +2758,7 @@ void ServiceHandler::searchMessages(quint64 action, const QMailMessageKey &filte
+@@ -2767,7 +2817,11 @@ void ServiceHandler::searchMessages(quint64 action, const QMailMessageKey &filte
  {
      if (spec == QMailSearchAction::Remote) {
          // Find the accounts that we need to search within from the criteria
--        QSet<QMailAccountId> searchAccountIds(accountsApplicableTo(filter, QSet<QMailAccountId>(sourceMap.keyBegin(), sourceMap.keyEnd())));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QSet<QMailAccountId> searchAccountIds(accountsApplicableTo(filter, QSet<QMailAccountId>(sourceMap.keyBegin(), sourceMap.keyEnd())));
++#else
 +        QSet<QMailAccountId> searchAccountIds(accountsApplicableTo(filter, sourceMap.keys().toSet()));
++#endif
  
          QSet<QMailMessageService*> sources(sourceServiceSet(searchAccountIds));
          if (sources.isEmpty()) {
-@@ -3382,7 +3373,7 @@ void ServiceHandler::setRetrievalInProgress(const QMailAccountId &accountId, boo
+@@ -3382,7 +3436,11 @@ void ServiceHandler::setRetrievalInProgress(const QMailAccountId &accountId, boo
      }
  
      if (modified) {
--        QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(), _retrievalAccountIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QMailStore::instance()->setRetrievalInProgress(QMailAccountIdList(_retrievalAccountIds.constBegin(), _retrievalAccountIds.constEnd()));
++#else
 +        QMailStore::instance()->setRetrievalInProgress(_retrievalAccountIds.toList());
++#endif
      }
  }
  
-@@ -3399,7 +3390,7 @@ void ServiceHandler::setTransmissionInProgress(const QMailAccountId &accountId,
+@@ -3399,7 +3457,11 @@ void ServiceHandler::setTransmissionInProgress(const QMailAccountId &accountId,
      }
  
      if (modified) {
--        QMailStore::instance()->setTransmissionInProgress(QMailAccountIdList(_transmissionAccountIds.constBegin(), _transmissionAccountIds.constEnd()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         QMailStore::instance()->setTransmissionInProgress(QMailAccountIdList(_transmissionAccountIds.constBegin(), _transmissionAccountIds.constEnd()));
++#else
 +        QMailStore::instance()->setTransmissionInProgress(_transmissionAccountIds.toList());
++#endif
      }
  }
  
 diff --git a/src/tools/messageserver/servicehandler.h b/src/tools/messageserver/servicehandler.h
-index 9cbe91e5..1f3b5fcf 100644
+index 9cbe91e5..e6969c38 100644
 --- a/src/tools/messageserver/servicehandler.h
 +++ b/src/tools/messageserver/servicehandler.h
-@@ -244,7 +244,6 @@ private:
+@@ -244,7 +244,9 @@ private:
  
      QSet<QMailMessageService*> sourceServiceSet(const QMailAccountId &id) const;
      QSet<QMailMessageService*> sourceServiceSet(const QSet<QMailAccountId> &ids) const;
--    QSet<QMailMessageService*> sourceServiceSet(const QMailAccountIdList &ids) const;
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QSet<QMailMessageService*> sourceServiceSet(const QMailAccountIdList &ids) const;
++#endif
  
      QSet<QMailMessageService*> sinkServiceSet(const QMailAccountId &id) const;
      QSet<QMailMessageService*> sinkServiceSet(const QSet<QMailAccountId> &ids) const;
 diff --git a/tests/tst_qmail_listmodels/tst_qmail_listmodels.cpp b/tests/tst_qmail_listmodels/tst_qmail_listmodels.cpp
-index 6d6abd20..a908772d 100644
+index 6d6abd20..54f0dc0f 100644
 --- a/tests/tst_qmail_listmodels/tst_qmail_listmodels.cpp
 +++ b/tests/tst_qmail_listmodels/tst_qmail_listmodels.cpp
-@@ -139,8 +139,8 @@ void tst_QMail_ListModels::initTestCase()
+@@ -139,8 +139,13 @@ void tst_QMail_ListModels::initTestCase()
      msg1.setFrom(QMailAddress("0404404040"));
      msg1.setTo(QMailAddress("0404040404"));
      msg1.setSubject("Where are you?");
--    msg1.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--    msg1.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     msg1.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+     msg1.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +    msg1.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +    msg1.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
      msg1.setStatus(QMailMessage::Incoming, true);
      msg1.setStatus(QMailMessage::New, false);
      msg1.setStatus(QMailMessage::Read, true);
-@@ -158,8 +158,8 @@ void tst_QMail_ListModels::initTestCase()
+@@ -158,8 +163,13 @@ void tst_QMail_ListModels::initTestCase()
      msg2.setTo(QMailAddress("old@example.org"));
      msg2.setCc(QMailAddressList() << QMailAddress("anotherguy@example.org"));
      msg2.setSubject("email message test");
--    msg2.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--    msg2.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     msg2.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+     msg2.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +    msg2.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +    msg2.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
      msg2.setStatus(QMailMessage::Incoming, true);
      msg2.setStatus(QMailMessage::New, true);
      msg2.setStatus(QMailMessage::Read, false);
 diff --git a/tests/tst_qmail_sortkeys/tst_qmail_sortkeys.cpp b/tests/tst_qmail_sortkeys/tst_qmail_sortkeys.cpp
-index 399c4968..4ab02483 100644
+index 399c4968..1528983e 100644
 --- a/tests/tst_qmail_sortkeys/tst_qmail_sortkeys.cpp
 +++ b/tests/tst_qmail_sortkeys/tst_qmail_sortkeys.cpp
-@@ -261,8 +261,8 @@ void tst_QMail_SortKeys::initTestCase()
+@@ -261,8 +261,13 @@ void tst_QMail_SortKeys::initTestCase()
          message.setFrom(QMailAddress("0404404040"));
          message.setTo(QMailAddress("0404040404"));
          message.setSubject("Where are you?");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, true);
-@@ -285,8 +285,8 @@ void tst_QMail_SortKeys::initTestCase()
+@@ -285,8 +290,13 @@ void tst_QMail_SortKeys::initTestCase()
          message.setFrom(QMailAddress("account2@example.org"));
          message.setTo(QMailAddress("account1@example.org"));
          message.setSubject("inboxMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, false);
-@@ -309,8 +309,8 @@ void tst_QMail_SortKeys::initTestCase()
+@@ -309,8 +319,13 @@ void tst_QMail_SortKeys::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("fred@example.net"));
          message.setSubject("archivedMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
++#endif
          message.setStatus(QMailMessage::Outgoing, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Sent, true);
-@@ -338,8 +338,8 @@ void tst_QMail_SortKeys::initTestCase()
+@@ -338,8 +353,13 @@ void tst_QMail_SortKeys::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("account2@example.org"));
          message.setSubject("Fwd:inboxMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, true);
-@@ -365,8 +365,8 @@ void tst_QMail_SortKeys::initTestCase()
+@@ -365,8 +385,13 @@ void tst_QMail_SortKeys::initTestCase()
          message.setFrom(QMailAddress("fred@example.net"));
          message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
          message.setSubject("Re:savedMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, false);
 diff --git a/tests/tst_qmaildisconnected/tst_qmaildisconnected.cpp b/tests/tst_qmaildisconnected/tst_qmaildisconnected.cpp
-index dbdcb82c..b6fa02f0 100644
+index dbdcb82c..57825343 100644
 --- a/tests/tst_qmaildisconnected/tst_qmaildisconnected.cpp
 +++ b/tests/tst_qmaildisconnected/tst_qmaildisconnected.cpp
-@@ -260,8 +260,8 @@ void tst_QMailDisconnected::initTestCase()
+@@ -260,8 +260,13 @@ void tst_QMailDisconnected::initTestCase()
          message.setFrom(QMailAddress("0404404040"));
          message.setTo(QMailAddress("0404040404"));
          message.setSubject("Where are you?");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, true);
-@@ -284,8 +284,8 @@ void tst_QMailDisconnected::initTestCase()
+@@ -284,8 +289,13 @@ void tst_QMailDisconnected::initTestCase()
          message.setFrom(QMailAddress("account2@example.org"));
          message.setTo(QMailAddress("account1@example.org"));
          message.setSubject("inboxMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, false);
-@@ -308,8 +308,8 @@ void tst_QMailDisconnected::initTestCase()
+@@ -308,8 +318,13 @@ void tst_QMailDisconnected::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("fred@example.net"));
          message.setSubject("archivedMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
++#endif
          message.setStatus(QMailMessage::Outgoing, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Sent, true);
-@@ -337,8 +337,8 @@ void tst_QMailDisconnected::initTestCase()
+@@ -337,8 +352,13 @@ void tst_QMailDisconnected::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("account2@example.org"));
          message.setSubject("Fwd:inboxMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, true);
-@@ -364,8 +364,8 @@ void tst_QMailDisconnected::initTestCase()
+@@ -364,8 +384,13 @@ void tst_QMailDisconnected::initTestCase()
          message.setFrom(QMailAddress("fred@example.net"));
          message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
          message.setSubject("Re:savedMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, false);
-@@ -406,7 +406,7 @@ void tst_QMailDisconnected::test_qmaildisconnected()
-     QMailMessage dstMsg;
-     QMailDisconnected::copyPreviousFolder(QMailMessage(savedMessage2), &dstMsg);
- 
--    QMap<QMailFolderId, QMailMessageIdList> map = QMailDisconnected::restoreMap(allMessages.values());
-+    QMap<QMailFolderId, QMailMessageIdList> map = QMailDisconnected::restoreMap(allMessages.toList());
- 
-     QMailDisconnected::copyToFolder(QMailMessageIdList() << inboxMessage1, archivedId1);
-     QMailDisconnected::copyToStandardFolder(QMailMessageIdList() << inboxMessage1, QMailFolder::JunkFolder);
 diff --git a/tests/tst_qmailmessageset/tst_qmailmessageset.cpp b/tests/tst_qmailmessageset/tst_qmailmessageset.cpp
-index c63212d8..13854942 100644
+index c63212d8..763c8352 100644
 --- a/tests/tst_qmailmessageset/tst_qmailmessageset.cpp
 +++ b/tests/tst_qmailmessageset/tst_qmailmessageset.cpp
-@@ -267,8 +267,8 @@ void tst_QMailMessageSet::initTestCase()
+@@ -267,8 +267,13 @@ void tst_QMailMessageSet::initTestCase()
          message.setFrom(QMailAddress("0404404040"));
          message.setTo(QMailAddress("0404040404"));
          message.setSubject("Where are you?");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, true);
-@@ -291,8 +291,8 @@ void tst_QMailMessageSet::initTestCase()
+@@ -291,8 +296,13 @@ void tst_QMailMessageSet::initTestCase()
          message.setFrom(QMailAddress("account2@example.org"));
          message.setTo(QMailAddress("account1@example.org"));
          message.setSubject("inboxMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, false);
-@@ -315,8 +315,8 @@ void tst_QMailMessageSet::initTestCase()
+@@ -315,8 +325,13 @@ void tst_QMailMessageSet::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("fred@example.net"));
          message.setSubject("archivedMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
++#endif
          message.setStatus(QMailMessage::Outgoing, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Sent, true);
-@@ -344,8 +344,8 @@ void tst_QMailMessageSet::initTestCase()
+@@ -344,8 +359,13 @@ void tst_QMailMessageSet::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("account2@example.org"));
          message.setSubject("Fwd:inboxMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, true);
-@@ -371,8 +371,8 @@ void tst_QMailMessageSet::initTestCase()
+@@ -371,8 +391,13 @@ void tst_QMailMessageSet::initTestCase()
          message.setFrom(QMailAddress("fred@example.net"));
          message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
          message.setSubject("Re:savedMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, false);
 diff --git a/tests/tst_qmailserviceaction/tst_qmailserviceaction.cpp b/tests/tst_qmailserviceaction/tst_qmailserviceaction.cpp
-index aa82f476..efcfad4a 100644
+index aa82f476..4b0726b0 100644
 --- a/tests/tst_qmailserviceaction/tst_qmailserviceaction.cpp
 +++ b/tests/tst_qmailserviceaction/tst_qmailserviceaction.cpp
-@@ -265,8 +265,8 @@ void tst_QMailServiceAction::initTestCase()
+@@ -265,8 +265,13 @@ void tst_QMailServiceAction::initTestCase()
          message.setFrom(QMailAddress("0404404040"));
          message.setTo(QMailAddress("0404040404"));
          message.setSubject("Where are you?");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, true);
-@@ -289,8 +289,8 @@ void tst_QMailServiceAction::initTestCase()
+@@ -289,8 +294,13 @@ void tst_QMailServiceAction::initTestCase()
          message.setFrom(QMailAddress("account2@example.org"));
          message.setTo(QMailAddress("account1@example.org"));
          message.setSubject("inboxMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, false);
-@@ -313,8 +313,8 @@ void tst_QMailServiceAction::initTestCase()
+@@ -313,8 +323,13 @@ void tst_QMailServiceAction::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("fred@example.net"));
          message.setSubject("archivedMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
++#endif
          message.setStatus(QMailMessage::Outgoing, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Sent, true);
-@@ -342,8 +342,8 @@ void tst_QMailServiceAction::initTestCase()
+@@ -342,8 +357,13 @@ void tst_QMailServiceAction::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("account2@example.org"));
          message.setSubject("Fwd:inboxMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, true);
-@@ -369,8 +369,8 @@ void tst_QMailServiceAction::initTestCase()
+@@ -369,8 +389,13 @@ void tst_QMailServiceAction::initTestCase()
          message.setFrom(QMailAddress("fred@example.net"));
          message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
          message.setSubject("Re:savedMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, false);
-@@ -407,7 +407,7 @@ void tst_QMailServiceAction::test_retrievalaction()
-     uint min = 10240u;
-     action.retrieveFolderList(accountId1, inboxId1);
-     action.retrieveMessageList(accountId2, inboxId2);
--    action.retrieveMessages(allMessages.values());
-+    action.retrieveMessages(allMessages.toList());
-     action.retrieveMessageRange(inboxMessage1, min);
- 
-     action.exportUpdates(accountId1);
 diff --git a/tests/tst_qmailstorageaction/tst_qmailstorageaction.cpp b/tests/tst_qmailstorageaction/tst_qmailstorageaction.cpp
-index 9a8497a0..a397bc3d 100644
+index 9a8497a0..5f59b12b 100644
 --- a/tests/tst_qmailstorageaction/tst_qmailstorageaction.cpp
 +++ b/tests/tst_qmailstorageaction/tst_qmailstorageaction.cpp
-@@ -341,8 +341,8 @@ void tst_QMailStorageAction::initTestCase()
+@@ -341,8 +341,13 @@ void tst_QMailStorageAction::initTestCase()
          message.setFrom(QMailAddress("0404404040"));
          message.setTo(QMailAddress("0404040404"));
          message.setSubject("Where are you?");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, true);
-@@ -365,8 +365,8 @@ void tst_QMailStorageAction::initTestCase()
+@@ -365,8 +370,13 @@ void tst_QMailStorageAction::initTestCase()
          message.setFrom(QMailAddress("account2@example.org"));
          message.setTo(QMailAddress("account1@example.org"));
          message.setSubject("inboxMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, false);
-@@ -389,8 +389,8 @@ void tst_QMailStorageAction::initTestCase()
+@@ -389,8 +399,13 @@ void tst_QMailStorageAction::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("fred@example.net"));
          message.setSubject("archivedMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
++#endif
          message.setStatus(QMailMessage::Outgoing, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Sent, true);
-@@ -418,8 +418,8 @@ void tst_QMailStorageAction::initTestCase()
+@@ -418,8 +433,13 @@ void tst_QMailStorageAction::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("account2@example.org"));
          message.setSubject("Fwd:inboxMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, true);
-@@ -445,8 +445,8 @@ void tst_QMailStorageAction::initTestCase()
+@@ -445,8 +465,13 @@ void tst_QMailStorageAction::initTestCase()
          message.setFrom(QMailAddress("fred@example.net"));
          message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
          message.setSubject("Re:savedMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, false);
-@@ -489,8 +489,8 @@ void tst_QMailStorageAction::test_storageaction_add()
+@@ -489,8 +514,13 @@ void tst_QMailStorageAction::test_storageaction_add()
      message.setFrom(QMailAddress("wilma@example.net"));
      message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
      message.setSubject("Simple test message");
--    message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-100).startOfDay()));
--    message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-100).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-100).startOfDay()));
+     message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-100).startOfDay()));
++#else
 +    message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-100))));
 +    message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-100))));
++#endif
      message.setStatus(QMailMessage::Incoming, true);
      message.setStatus(QMailMessage::New, false);
      message.setStatus(QMailMessage::Read, false);
-@@ -741,8 +741,8 @@ void tst_QMailStorageAction::test_storageaction_rollBackUpdates()
+@@ -741,8 +771,13 @@ void tst_QMailStorageAction::test_storageaction_rollBackUpdates()
      message.setFrom(QMailAddress("barney@example.net"));
      message.setTo(QMailAddressList() << QMailAddress("account3@example.org") << QMailAddress("testing@test"));
      message.setSubject("Rollback test message");
--    message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-98).startOfDay()));
--    message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-98).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-98).startOfDay()));
+     message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-98).startOfDay()));
++#else
 +    message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-98))));
 +    message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-98))));
++#endif
      message.setStatus(QMailMessage::Incoming, true);
      message.setStatus(QMailMessage::New, false);
      message.setStatus(QMailMessage::Read, false);
-@@ -837,8 +837,8 @@ void tst_QMailStorageAction::test_storageaction_discardMessages()
+@@ -837,8 +872,13 @@ void tst_QMailStorageAction::test_storageaction_discardMessages()
      message.setFrom(QMailAddress("barney@example.net"));
      message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
      message.setSubject("Another test message");
--    message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-99).startOfDay()));
--    message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-99).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-99).startOfDay()));
+     message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-99).startOfDay()));
++#else
 +    message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-99))));
 +    message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-99))));
++#endif
      message.setStatus(QMailMessage::Incoming, true);
      message.setStatus(QMailMessage::New, false);
      message.setStatus(QMailMessage::Read, false);
 diff --git a/tests/tst_qmailstore/tst_qmailstore.cpp b/tests/tst_qmailstore/tst_qmailstore.cpp
-index 287befa7..94845204 100644
+index 287befa7..38e750d9 100644
 --- a/tests/tst_qmailstore/tst_qmailstore.cpp
 +++ b/tests/tst_qmailstore/tst_qmailstore.cpp
-@@ -1776,8 +1776,8 @@ void tst_QMailStore::message()
+@@ -1776,8 +1776,13 @@ void tst_QMailStore::message()
      msg2.setParentAccountId(account2.id());
      msg2.setParentFolderId(QMailFolderId::LocalStorageFolderId);
      msg2.setSubject("email message test");
--    msg2.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--    msg2.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     msg2.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+     msg2.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +    msg2.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +    msg2.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
      msg2.setStatus(QMailMessage::Incoming, true);
      msg2.setStatus(QMailMessage::New, true);
      msg2.setStatus(QMailMessage::Read, false);
 diff --git a/tests/tst_qmailstorekeys/tst_qmailstorekeys.cpp b/tests/tst_qmailstorekeys/tst_qmailstorekeys.cpp
-index 6891bc78..4a311fee 100644
+index 6891bc78..7183aa92 100644
 --- a/tests/tst_qmailstorekeys/tst_qmailstorekeys.cpp
 +++ b/tests/tst_qmailstorekeys/tst_qmailstorekeys.cpp
-@@ -98,8 +98,7 @@ private:
+@@ -98,8 +98,12 @@ private:
      // We only want to compare sets, disregarding ordering
      const QSet<QMailAccountId> accountSet(const QMailAccountKey &key) const
      {
--        const QMailAccountIdList &accounts(QMailStore::instance()->queryAccounts(key));
--        return QSet<QMailAccountId>(accounts.constBegin(), accounts.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QMailAccountIdList &accounts(QMailStore::instance()->queryAccounts(key));
+         return QSet<QMailAccountId>(accounts.constBegin(), accounts.constEnd());
++#else
 +        return QMailStore::instance()->queryAccounts(key).toSet();
++#endif
      }
  
      QSet<QMailAccountId> accountSet() const
-@@ -109,8 +108,7 @@ private:
+@@ -109,8 +113,12 @@ private:
  
      const QSet<QMailFolderId> folderSet(const QMailFolderKey &key) const
      {
--        const QMailFolderIdList &folders(QMailStore::instance()->queryFolders(key));
--        return QSet<QMailFolderId>(folders.constBegin(), folders.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QMailFolderIdList &folders(QMailStore::instance()->queryFolders(key));
+         return QSet<QMailFolderId>(folders.constBegin(), folders.constEnd());
++#else
 +        return QMailStore::instance()->queryFolders(key).toSet();
++#endif
      }
  
      QSet<QMailFolderId> folderSet() const
-@@ -120,8 +118,7 @@ private:
+@@ -120,8 +128,12 @@ private:
  
      const QSet<QMailMessageId> messageSet(const QMailMessageKey &key) const
      {
--        const QMailMessageIdList &messages(QMailStore::instance()->queryMessages(key));
--        return QSet<QMailMessageId>(messages.constBegin(), messages.constEnd());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         const QMailMessageIdList &messages(QMailStore::instance()->queryMessages(key));
+         return QSet<QMailMessageId>(messages.constBegin(), messages.constEnd());
++#else
 +        return QMailStore::instance()->queryMessages(key).toSet();
++#endif
      }
  
      QSet<QMailMessageId> messageSet() const
-@@ -343,8 +340,8 @@ void tst_QMailStoreKeys::initTestCase()
+@@ -343,8 +355,13 @@ void tst_QMailStoreKeys::initTestCase()
          message.setFrom(QMailAddress("0404404040"));
          message.setTo(QMailAddress("0404040404"));
          message.setSubject("Where are you?");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, true);
-@@ -367,8 +364,8 @@ void tst_QMailStoreKeys::initTestCase()
+@@ -367,8 +384,13 @@ void tst_QMailStoreKeys::initTestCase()
          message.setFrom(QMailAddress("account2@example.org"));
          message.setTo(QMailAddress("account1@example.org"));
          message.setSubject("inboxMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, false);
-@@ -391,8 +388,8 @@ void tst_QMailStoreKeys::initTestCase()
+@@ -391,8 +413,13 @@ void tst_QMailStoreKeys::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("fred@example.net"));
          message.setSubject("archivedMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
++#endif
          message.setStatus(QMailMessage::Outgoing, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Sent, true);
-@@ -420,8 +417,8 @@ void tst_QMailStoreKeys::initTestCase()
+@@ -420,8 +447,13 @@ void tst_QMailStoreKeys::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("account2@example.org"));
          message.setSubject("Fwd:inboxMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, true);
-@@ -447,8 +444,8 @@ void tst_QMailStoreKeys::initTestCase()
+@@ -447,8 +479,13 @@ void tst_QMailStoreKeys::initTestCase()
          message.setFrom(QMailAddress("fred@example.net"));
          message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
          message.setSubject("Re:savedMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, false);
-@@ -570,9 +567,8 @@ void tst_QMailStoreKeys::accountId()
+@@ -570,9 +607,14 @@ void tst_QMailStoreKeys::accountId()
      QCOMPARE(accountSet(~QMailAccountKey::id(QMailAccountId(), NotEqual)), noAccounts);
  
      // List inclusion
--    const QMailAccountIdList accounts(allAccounts.constBegin(), allAccounts.constEnd());
--    QCOMPARE(accountSet(QMailAccountKey::id(accounts)), allAccounts);
--    QCOMPARE(accountSet(~QMailAccountKey::id(accounts)), noAccounts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     const QMailAccountIdList accounts(allAccounts.constBegin(), allAccounts.constEnd());
+     QCOMPARE(accountSet(QMailAccountKey::id(accounts)), allAccounts);
+     QCOMPARE(accountSet(~QMailAccountKey::id(accounts)), noAccounts);
++#else
 +    QCOMPARE(accountSet(QMailAccountKey::id(allAccounts.toList())), allAccounts);
 +    QCOMPARE(accountSet(~QMailAccountKey::id(allAccounts.toList())), noAccounts);
++#endif
      QCOMPARE(accountSet(QMailAccountKey::id(QMailAccountIdList() << accountId1)), accountSet() << accountId1);
      QCOMPARE(accountSet(~QMailAccountKey::id(QMailAccountIdList() << accountId1)), accountSet() << accountId2 << accountId3 << accountId4);
      QCOMPARE(accountSet(QMailAccountKey::id(QMailAccountIdList() << accountId2)), accountSet() << accountId2);
-@@ -581,8 +577,8 @@ void tst_QMailStoreKeys::accountId()
+@@ -581,8 +623,13 @@ void tst_QMailStoreKeys::accountId()
      QCOMPARE(accountSet(~QMailAccountKey::id(QMailAccountIdList() << accountId1 << accountId2)), accountSet() << accountId3 << accountId4);
  
      // List exclusion
--    QCOMPARE(accountSet(QMailAccountKey::id(accounts, Excludes)), noAccounts);
--    QCOMPARE(accountSet(~QMailAccountKey::id(accounts, Excludes)), allAccounts);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QCOMPARE(accountSet(QMailAccountKey::id(accounts, Excludes)), noAccounts);
+     QCOMPARE(accountSet(~QMailAccountKey::id(accounts, Excludes)), allAccounts);
++#else
 +    QCOMPARE(accountSet(QMailAccountKey::id(allAccounts.toList(), Excludes)), noAccounts);
 +    QCOMPARE(accountSet(~QMailAccountKey::id(allAccounts.toList(), Excludes)), allAccounts);
++#endif
      QCOMPARE(accountSet(QMailAccountKey::id(QMailAccountIdList() << accountId1, Excludes)), accountSet() << accountId2 << accountId3 << accountId4);
      QCOMPARE(accountSet(~QMailAccountKey::id(QMailAccountIdList() << accountId1, Excludes)), accountSet() << accountId1);
      QCOMPARE(accountSet(QMailAccountKey::id(QMailAccountIdList() << accountId2, Excludes)), accountSet() << accountId1 << accountId3 << accountId4);
-@@ -842,9 +838,8 @@ void tst_QMailStoreKeys::folderId()
+@@ -842,9 +889,14 @@ void tst_QMailStoreKeys::folderId()
      QCOMPARE(folderSet(~QMailFolderKey::id(QMailFolderId(), NotEqual)), noFolders);
  
      // List inclusion
--    const QMailFolderIdList folders(allFolders.constBegin(), allFolders.constEnd());
--    QCOMPARE(folderSet(QMailFolderKey::id(folders)), allFolders);
--    QCOMPARE(folderSet(~QMailFolderKey::id(folders)), standardFolders);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     const QMailFolderIdList folders(allFolders.constBegin(), allFolders.constEnd());
+     QCOMPARE(folderSet(QMailFolderKey::id(folders)), allFolders);
+     QCOMPARE(folderSet(~QMailFolderKey::id(folders)), standardFolders);
++#else
 +    QCOMPARE(folderSet(QMailFolderKey::id(allFolders.toList())), allFolders);
 +    QCOMPARE(folderSet(~QMailFolderKey::id(allFolders.toList())), standardFolders);
++#endif
      QCOMPARE(folderSet(QMailFolderKey::id(QMailFolderIdList() << inboxId1)), folderSet() << inboxId1);
      QCOMPARE(folderSet(~QMailFolderKey::id(QMailFolderIdList() << inboxId1)), standardFolders + folderSet() << savedId1 << archivedId1 << inboxId2 << savedId2 << archivedId2);
      QCOMPARE(folderSet(QMailFolderKey::id(QMailFolderIdList() << archivedId2)), folderSet() << archivedId2);
-@@ -853,8 +848,8 @@ void tst_QMailStoreKeys::folderId()
+@@ -853,8 +905,13 @@ void tst_QMailStoreKeys::folderId()
      QCOMPARE(folderSet(~QMailFolderKey::id(QMailFolderIdList() << inboxId1 << archivedId2)), standardFolders + folderSet() << savedId1 << archivedId1 << inboxId2 << savedId2);
  
      // List exclusion
--    QCOMPARE(folderSet(QMailFolderKey::id(folders, Excludes)), standardFolders);
--    QCOMPARE(folderSet(~QMailFolderKey::id(folders, Excludes)), allFolders);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QCOMPARE(folderSet(QMailFolderKey::id(folders, Excludes)), standardFolders);
+     QCOMPARE(folderSet(~QMailFolderKey::id(folders, Excludes)), allFolders);
++#else
 +    QCOMPARE(folderSet(QMailFolderKey::id(allFolders.toList(), Excludes)), standardFolders);
 +    QCOMPARE(folderSet(~QMailFolderKey::id(allFolders.toList(), Excludes)), allFolders);
++#endif
      QCOMPARE(folderSet(QMailFolderKey::id(QMailFolderIdList() << inboxId1, Excludes)), standardFolders + folderSet() << savedId1 << archivedId1 << inboxId2 << savedId2 << archivedId2);
      QCOMPARE(folderSet(~QMailFolderKey::id(QMailFolderIdList() << inboxId1, Excludes)), folderSet() << inboxId1);
      QCOMPARE(folderSet(QMailFolderKey::id(QMailFolderIdList() << archivedId2, Excludes)), standardFolders + folderSet() << inboxId1 << savedId1 << archivedId1 << inboxId2 << savedId2);
-@@ -1324,9 +1319,8 @@ void tst_QMailStoreKeys::messageId()
+@@ -1324,9 +1381,14 @@ void tst_QMailStoreKeys::messageId()
      QCOMPARE(messageSet(~QMailMessageKey::id(QMailMessageId(), NotEqual)), noMessages);
  
      // List inclusion
--    const QMailMessageIdList messages(allMessages.constBegin(), allMessages.constEnd());
--    QCOMPARE(messageSet(QMailMessageKey::id(messages)), allMessages);
--    QCOMPARE(messageSet(~QMailMessageKey::id(messages)), noMessages);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     const QMailMessageIdList messages(allMessages.constBegin(), allMessages.constEnd());
+     QCOMPARE(messageSet(QMailMessageKey::id(messages)), allMessages);
+     QCOMPARE(messageSet(~QMailMessageKey::id(messages)), noMessages);
++#else
 +    QCOMPARE(messageSet(QMailMessageKey::id(allMessages.toList())), allMessages);
 +    QCOMPARE(messageSet(~QMailMessageKey::id(allMessages.toList())), noMessages);
++#endif
      QCOMPARE(messageSet(QMailMessageKey::id(QMailMessageIdList() << smsMessage)), messageSet() << smsMessage);
      QCOMPARE(messageSet(~QMailMessageKey::id(QMailMessageIdList() << smsMessage)), allEmailMessages);
      QCOMPARE(messageSet(QMailMessageKey::id(QMailMessageIdList() << inboxMessage1)), messageSet() << inboxMessage1);
-@@ -1335,8 +1329,8 @@ void tst_QMailStoreKeys::messageId()
+@@ -1335,8 +1397,13 @@ void tst_QMailStoreKeys::messageId()
      QCOMPARE(messageSet(~QMailMessageKey::id(QMailMessageIdList() << smsMessage << inboxMessage1)), messageSet() << archivedMessage1 << inboxMessage2 << savedMessage2);
  
      // List Exclusion
--    QCOMPARE(messageSet(QMailMessageKey::id(messages, Excludes)), noMessages);
--    QCOMPARE(messageSet(~QMailMessageKey::id(messages, Excludes)), allMessages);
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QCOMPARE(messageSet(QMailMessageKey::id(messages, Excludes)), noMessages);
+     QCOMPARE(messageSet(~QMailMessageKey::id(messages, Excludes)), allMessages);
++#else
 +    QCOMPARE(messageSet(QMailMessageKey::id(allMessages.toList(), Excludes)), noMessages);
 +    QCOMPARE(messageSet(~QMailMessageKey::id(allMessages.toList(), Excludes)), allMessages);
++#endif
      QCOMPARE(messageSet(QMailMessageKey::id(QMailMessageIdList() << smsMessage, Excludes)), allEmailMessages);
      QCOMPARE(messageSet(~QMailMessageKey::id(QMailMessageIdList() << smsMessage, Excludes)), messageSet() << smsMessage);
      QCOMPARE(messageSet(QMailMessageKey::id(QMailMessageIdList() << inboxMessage1, Excludes)), messageSet() << smsMessage << archivedMessage1 << inboxMessage2 << savedMessage2);
-@@ -1634,7 +1628,7 @@ void tst_QMailStoreKeys::messageSubject()
+@@ -1634,7 +1701,11 @@ void tst_QMailStoreKeys::messageSubject()
  
  void tst_QMailStoreKeys::messageTimeStamp()
  {
--    QDateTime today(QDate::currentDate().startOfDay()), yesterday(QDate::currentDate().addDays(-1).startOfDay()), lastWeek(QDate::currentDate().addDays(-7).startOfDay());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QDateTime today(QDate::currentDate().startOfDay()), yesterday(QDate::currentDate().addDays(-1).startOfDay()), lastWeek(QDate::currentDate().addDays(-7).startOfDay());
++#else
 +    QDateTime today(QDate::currentDate()), yesterday(QDate::currentDate().addDays(-1)), lastWeek(QDate::currentDate().addDays(-7));
++#endif
      today = today.toUTC();
      yesterday = yesterday.toUTC();
      lastWeek = lastWeek.toUTC();
-@@ -1694,7 +1688,7 @@ void tst_QMailStoreKeys::messageTimeStamp()
+@@ -1694,7 +1765,11 @@ void tst_QMailStoreKeys::messageTimeStamp()
  
  void tst_QMailStoreKeys::messageReceptionTimeStamp()
  {
--    QDateTime today(QDate::currentDate().startOfDay()), yesterday(QDate::currentDate().addDays(-1).startOfDay()), lastWeek(QDate::currentDate().addDays(-7).startOfDay());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     QDateTime today(QDate::currentDate().startOfDay()), yesterday(QDate::currentDate().addDays(-1).startOfDay()), lastWeek(QDate::currentDate().addDays(-7).startOfDay());
++#else
 +    QDateTime today(QDate::currentDate()), yesterday(QDate::currentDate().addDays(-1)), lastWeek(QDate::currentDate().addDays(-7));
++#endif
      today = today.toUTC();
      yesterday = yesterday.toUTC();
      lastWeek = lastWeek.toUTC();
 diff --git a/tests/tst_qmailthread/tst_qmailthread.cpp b/tests/tst_qmailthread/tst_qmailthread.cpp
-index 2709c581..7cf80505 100644
+index 2709c581..f2c4ced1 100644
 --- a/tests/tst_qmailthread/tst_qmailthread.cpp
 +++ b/tests/tst_qmailthread/tst_qmailthread.cpp
-@@ -284,8 +284,8 @@ void tst_qmailthread::initTestCase()
+@@ -284,8 +284,13 @@ void tst_qmailthread::initTestCase()
          message.setFrom(QMailAddress("0404404040"));
          message.setTo(QMailAddress("0404040404"));
          message.setSubject("Where are you?");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, true);
-@@ -308,8 +308,8 @@ void tst_qmailthread::initTestCase()
+@@ -308,8 +313,13 @@ void tst_qmailthread::initTestCase()
          message.setFrom(QMailAddress("account2@example.org"));
          message.setTo(QMailAddress("account1@example.org"));
          message.setSubject("inboxMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, false);
-@@ -332,8 +332,8 @@ void tst_qmailthread::initTestCase()
+@@ -332,8 +342,13 @@ void tst_qmailthread::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("fred@example.net"));
          message.setSubject("archivedMessage1");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-1).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-1))));
++#endif
          message.setStatus(QMailMessage::Outgoing, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Sent, true);
-@@ -361,8 +361,8 @@ void tst_qmailthread::initTestCase()
+@@ -361,8 +376,13 @@ void tst_qmailthread::initTestCase()
          message.setFrom(QMailAddress("account1@example.org"));
          message.setTo(QMailAddress("account2@example.org"));
          message.setSubject("Fwd:inboxMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, true);
          message.setStatus(QMailMessage::Read, true);
-@@ -388,8 +388,8 @@ void tst_qmailthread::initTestCase()
+@@ -388,8 +408,13 @@ void tst_qmailthread::initTestCase()
          message.setFrom(QMailAddress("fred@example.net"));
          message.setTo(QMailAddressList() << QMailAddress("account2@example.org") << QMailAddress("testing@test"));
          message.setSubject("Re:savedMessage2");
--        message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
--        message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+         message.setDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
+         message.setReceivedDate(QMailTimeStamp(QDate::currentDate().addDays(-7).startOfDay()));
++#else
 +        message.setDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
 +        message.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate().addDays(-7))));
++#endif
          message.setStatus(QMailMessage::Incoming, true);
          message.setStatus(QMailMessage::New, false);
          message.setStatus(QMailMessage::Read, false);
 diff --git a/tests/tst_storagemanager/tst_storagemanager.cpp b/tests/tst_storagemanager/tst_storagemanager.cpp
-index 48926590..ea9f846c 100644
+index 48926590..7159e26c 100644
 --- a/tests/tst_storagemanager/tst_storagemanager.cpp
 +++ b/tests/tst_storagemanager/tst_storagemanager.cpp
-@@ -153,8 +153,8 @@ void tst_StorageManager::initTestCase()
+@@ -153,8 +153,13 @@ void tst_StorageManager::initTestCase()
      msg1.setFrom(QMailAddress("0404404040"));
      msg1.setTo(QMailAddress("0404040404"));
      msg1.setSubject("Where are you?");
--    msg1.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--    msg1.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     msg1.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+     msg1.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +    msg1.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +    msg1.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
      msg1.setStatus(QMailMessage::Incoming, true);
      msg1.setStatus(QMailMessage::New, false);
      msg1.setStatus(QMailMessage::Read, true);
-@@ -172,8 +172,8 @@ void tst_StorageManager::initTestCase()
+@@ -172,8 +177,13 @@ void tst_StorageManager::initTestCase()
      msg2.setTo(QMailAddress("old@example.org"));
      msg2.setCc(QMailAddressList() << QMailAddress("anotherguy@example.org"));
      msg2.setSubject("email message test");
--    msg2.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--    msg2.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     msg2.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+     msg2.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +    msg2.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +    msg2.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
      msg2.setStatus(QMailMessage::Incoming, true);
      msg2.setStatus(QMailMessage::New, true);
      msg2.setStatus(QMailMessage::Read, false);
-@@ -211,8 +211,8 @@ void tst_StorageManager::test_add()
+@@ -211,8 +221,13 @@ void tst_StorageManager::test_add()
      msg3.setTo(QMailAddress("old@example.org"));
      msg3.setCc(QMailAddressList() << QMailAddress("anotherguy@example.org"));
      msg3.setSubject("email message test");
--    msg3.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--    msg3.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     msg3.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+     msg3.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +    msg3.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +    msg3.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
      msg3.setStatus(QMailMessage::Incoming, true);
      msg3.setStatus(QMailMessage::New, true);
      msg3.setStatus(QMailMessage::Read, false);
-@@ -235,8 +235,8 @@ void tst_StorageManager::test_remove()
+@@ -235,8 +250,13 @@ void tst_StorageManager::test_remove()
      msg4.setTo(QMailAddress("old@example.org"));
      msg4.setCc(QMailAddressList() << QMailAddress("anotherguy@example.org"));
      msg4.setSubject("email message test");
--    msg4.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
--    msg4.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+     msg4.setDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
+     msg4.setReceivedDate(QMailTimeStamp(QDate::currentDate().startOfDay()));
++#else
 +    msg4.setDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
 +    msg4.setReceivedDate(QMailTimeStamp(QDateTime(QDate::currentDate())));
++#endif
      msg4.setStatus(QMailMessage::Incoming, true);
      msg4.setStatus(QMailMessage::New, true);
      msg4.setStatus(QMailMessage::Read, false);

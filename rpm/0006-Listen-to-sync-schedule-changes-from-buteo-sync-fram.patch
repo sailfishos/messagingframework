@@ -15,7 +15,7 @@ and activate/deactivate IMAP IDLE.
  5 files changed, 36 insertions(+), 3 deletions(-)
 
 diff --git a/src/plugins/messageservices/imap/imap.pro b/src/plugins/messageservices/imap/imap.pro
-index aa12edab..54addffe 100644
+index 38f6466c..7d05bdce 100644
 --- a/src/plugins/messageservices/imap/imap.pro
 +++ b/src/plugins/messageservices/imap/imap.pro
 @@ -5,6 +5,7 @@ PLUGIN_CLASS_NAME = QmfImapPlugin
@@ -25,7 +25,7 @@ index aa12edab..54addffe 100644
 +QT += dbus
  
  contains(DEFINES, USE_KEEPALIVE) {
-     PKGCONFIG += keepalive
+     CONFIG += link_pkgconfig
 diff --git a/src/plugins/messageservices/imap/imapconfiguration.cpp b/src/plugins/messageservices/imap/imapconfiguration.cpp
 index 4192d1f0..b484b737 100644
 --- a/src/plugins/messageservices/imap/imapconfiguration.cpp
