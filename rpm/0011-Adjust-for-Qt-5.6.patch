@@ -3,47 +3,45 @@ From: Damien Caliste <dcaliste@free.fr>
 Date: Tue, 21 Nov 2023 09:51:51 +0100
 Subject: [PATCH] Adjust for Qt 5.6
 
-Revert "Fix bundled zlib detection"
-This reverts commit 7e2579c1fbfc077f3d95eceed5c79236752acb87.
-
-qtConfig() not available before 5.8.0 so reverting the change until
-qt gets updated.
-
-Revert "Use QRandomGenerator instead of qrand"
-This reverts commit 9c8962c1942eec471d495b3d11436087e7d46cdd.
 ---
- src/libraries/qmfclient/libaccounts_p.cpp     |  5 ++--
+ src/libraries/qmfclient/libaccounts_p.cpp     |  9 +++++++
  src/libraries/qmfclient/mailkeyimpl_p.h       |  6 ++---
- src/libraries/qmfclient/mailsortkeyimpl_p.h   |  4 ++--
+ src/libraries/qmfclient/mailsortkeyimpl_p.h   |  4 +--
  src/libraries/qmfclient/qmailkeyargument.h    |  2 +-
- src/libraries/qmfclient/qmailmessage.cpp      | 22 +++++++++++++++--
- src/libraries/qmfclient/qmailmessageset.h     | 24 +++++++++++++++++++
- .../qmfstoragemanager/qmfstoragemanager.cpp   |  3 +--
- src/plugins/messageservices/imap/imap.pro     | 14 ++++++++---
- .../messageservices/smtp/smtpclient.cpp       | 12 ++++++++--
- tests/tst_smtp/tst_smtp.cpp                   | 18 +++++++-------
- 10 files changed, 84 insertions(+), 26 deletions(-)
+ src/libraries/qmfclient/qmailmessage.cpp      | 27 +++++++++++++++++++
+ src/libraries/qmfclient/qmailmessageset.h     | 24 +++++++++++++++++
+ .../qmfstoragemanager/qmfstoragemanager.cpp   |  6 +++++
+ src/plugins/messageservices/imap/imap.pro     | 22 ++++++++++++---
+ .../messageservices/smtp/smtpclient.cpp       | 17 ++++++++++++
+ tests/tst_smtp/tst_smtp.cpp                   | 18 ++++++-------
+ 10 files changed, 117 insertions(+), 18 deletions(-)
 
 diff --git a/src/libraries/qmfclient/libaccounts_p.cpp b/src/libraries/qmfclient/libaccounts_p.cpp
-index 5bc3598f..001f9797 100644
+index 5bc3598f..7fd43594 100644
 --- a/src/libraries/qmfclient/libaccounts_p.cpp
 +++ b/src/libraries/qmfclient/libaccounts_p.cpp
-@@ -580,7 +580,8 @@ QMailAccount LibAccountManager::account(const QMailAccountId &id) const
+@@ -580,7 +580,12 @@ QMailAccount LibAccountManager::account(const QMailAccountId &id) const
      if ((static_cast<uint>(account->valueAsUInt64(QLatin1String("lastSynchronized")))) == 0) {
          result.setLastSynchronized(QMailTimeStamp());
      } else {
--        result.setLastSynchronized(QMailTimeStamp(QDateTime::fromSecsSinceEpoch(static_cast<uint>(account->valueAsUInt64(QLatin1String("lastSynchronized"))))));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 8, 0)
+         result.setLastSynchronized(QMailTimeStamp(QDateTime::fromSecsSinceEpoch(static_cast<uint>(account->valueAsUInt64(QLatin1String("lastSynchronized"))))));
++#else
 +        result.setLastSynchronized(QMailTimeStamp(QDateTime::fromMSecsSinceEpoch(
 +            account->valueAsUInt64(QLatin1String("lastSynchronized")) * 1000)));
++#endif
      }
  
      result.setIconPath(account->valueAsString(QLatin1String("iconPath")));
-@@ -950,7 +951,7 @@ bool LibAccountManager::updateSharedAccount(QMailAccount *account,
+@@ -950,7 +955,11 @@ bool LibAccountManager::updateSharedAccount(QMailAccount *account,
  
          if (account->lastSynchronized().isValid()) {
              updateValue(sharedAccount, QLatin1String("lastSynchronized"),
--                        static_cast<quint64>(account->lastSynchronized().toLocalTime().toSecsSinceEpoch()));
++#if QT_VERSION >= QT_VERSION_CHECK(5, 8, 0)
+                         static_cast<quint64>(account->lastSynchronized().toLocalTime().toSecsSinceEpoch()));
++#else
 +                        static_cast<quint64>(account->lastSynchronized().toLocalTime().toMSecsSinceEpoch() / 1000));
++#endif
          } else {
              updateValue(sharedAccount, QLatin1String("lastSynchronized"), quint64(0));
          }
@@ -101,21 +99,24 @@ index 0d776be7..d1f0ec8e 100644
              for (int i = 0; i < v; ++i) {
                  QVariant var;
 diff --git a/src/libraries/qmfclient/qmailmessage.cpp b/src/libraries/qmfclient/qmailmessage.cpp
-index 2f9068ae..149a2207 100644
+index 2f9068ae..4bd8855d 100644
 --- a/src/libraries/qmfclient/qmailmessage.cpp
 +++ b/src/libraries/qmfclient/qmailmessage.cpp
-@@ -50,7 +50,6 @@
+@@ -50,7 +50,9 @@
  #include <QFile>
  #include <QFileInfo>
  #include <QRegularExpression>
--#include <QRandomGenerator>
++#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+ #include <QRandomGenerator>
++#endif
  #include <QDataStream>
  #include <QTextStream>
  #include <QTextCodec>
-@@ -8023,6 +8022,25 @@ bool QMailMessagePrivate::hasRecipients() const
+@@ -8023,6 +8025,27 @@ bool QMailMessagePrivate::hasRecipients() const
      return false;
  }
  
++#if QT_VERSION < QT_VERSION_CHECK(5, 10, 0)
 +static uint currentTimeValue()
 +{
 +    return QDateTime::currentDateTime().toMSecsSinceEpoch() / 1000;
@@ -134,16 +135,20 @@ index 2f9068ae..149a2207 100644
 +
 +    return qrand();
 +}
++#endif
 +
  static QByteArray gBoundaryString;
  
  void QMF_EXPORT setQMailMessageBoundaryString(const QByteArray &boundary)
-@@ -8039,7 +8057,7 @@ static QByteArray boundaryString(const QByteArray &hash)
+@@ -8039,7 +8062,11 @@ static QByteArray boundaryString(const QByteArray &hash)
          return gBoundaryString;
  
      // Formulate a boundary that is very unlikely to clash with the content
--    return boundaryLeader + "qmf:" + QByteArray::number(QRandomGenerator::global()->generate()) + hash.toBase64() + boundaryTrailer;
++#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+     return boundaryLeader + "qmf:" + QByteArray::number(QRandomGenerator::global()->generate()) + hash.toBase64() + boundaryTrailer;
++#else
 +    return boundaryLeader + "qmf:" + QByteArray::number(randomNumber()) + hash.toBase64() + boundaryTrailer;
++#endif
  }
  
  template <typename F>
@@ -224,81 +229,101 @@ index a4545ce5..4ea9c5ac 100644
      friend class QMailMessageSetContainer;
      friend class QMailMessageSet;
 diff --git a/src/plugins/contentmanagers/qmfstoragemanager/qmfstoragemanager.cpp b/src/plugins/contentmanagers/qmfstoragemanager/qmfstoragemanager.cpp
-index ae50579b..2591bbd5 100644
+index ae50579b..1c11acc3 100644
 --- a/src/plugins/contentmanagers/qmfstoragemanager/qmfstoragemanager.cpp
 +++ b/src/plugins/contentmanagers/qmfstoragemanager/qmfstoragemanager.cpp
-@@ -43,7 +43,6 @@
+@@ -43,7 +43,9 @@
  #include <QFile>
  #include <QtPlugin>
  #include <QUrl>
--#include <QRandomGenerator>
++#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+ #include <QRandomGenerator>
++#endif
  
  #if defined(Q_OS_WIN)
  #include <windows.h>
-@@ -79,7 +78,7 @@ QString randomString(int length)
+@@ -79,7 +81,11 @@ QString randomString(int length)
  
      int i = 0;
      while (length--) {
--        int r = QRandomGenerator::global()->generate() % 62;
++#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+         int r = QRandomGenerator::global()->generate() % 62;
++#else
 +        int r = qrand() % 62;
++#endif
          r += 48;
          if (r>57) r+=7;
          if (r>90) r+=6;
 diff --git a/src/plugins/messageservices/imap/imap.pro b/src/plugins/messageservices/imap/imap.pro
-index 54addffe..e9c8dc35 100644
+index 7d05bdce..017ed234 100644
 --- a/src/plugins/messageservices/imap/imap.pro
 +++ b/src/plugins/messageservices/imap/imap.pro
-@@ -38,10 +38,18 @@ SOURCES += imapclient.cpp \
+@@ -39,10 +39,26 @@ SOURCES += imapclient.cpp \
             serviceactionqueue.cpp \
             idlenetworksession.cpp
  
 -qtConfig(system-zlib) {
 -    QMAKE_USE_PRIVATE += zlib
-+!contains(QT_CONFIG, system-zlib) {
-+    INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtZlib
-+    DEFINES += QT_QMF_HAVE_ZLIB
-+} else:packagesExist(zlib) {
-+    CONFIG += link_pkgconfig
-+    PKGCONFIG += zlib
-+    DEFINES += QT_QMF_HAVE_ZLIB
-+} else:macx:exists("/usr/include/zlib.h") {
-+    LIBS += -lz
-+    DEFINES += QT_QMF_HAVE_ZLIB
++equals(QT_MAJOR_VERSION,5):lessThan(QT_MINOR_VERSION,8) {
++  !contains(QT_CONFIG, system-zlib) {
++      INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtZlib
++      DEFINES += QT_QMF_HAVE_ZLIB
++  } else:packagesExist(zlib) {
++      CONFIG += link_pkgconfig
++      PKGCONFIG += zlib
++      DEFINES += QT_QMF_HAVE_ZLIB
++  } else:macx:exists("/usr/include/zlib.h") {
++      LIBS += -lz
++      DEFINES += QT_QMF_HAVE_ZLIB
++  } else {
++      warning("IMAP COMPRESS capability requires zlib")
++  }
  } else {
 -    QT_PRIVATE += zlib-private
-+    warning("IMAP COMPRESS capability requires zlib")
++  qtConfig(system-zlib) {
++      QMAKE_USE_PRIVATE += zlib
++  } else {
++      QT_PRIVATE += zlib-private
++  }
  }
  
  # hack longstream work without the private/ on include
 diff --git a/src/plugins/messageservices/smtp/smtpclient.cpp b/src/plugins/messageservices/smtp/smtpclient.cpp
-index 3ad2e880..7bca65a1 100644
+index 3ad2e880..18073768 100644
 --- a/src/plugins/messageservices/smtp/smtpclient.cpp
 +++ b/src/plugins/messageservices/smtp/smtpclient.cpp
-@@ -42,7 +42,6 @@
+@@ -42,7 +42,9 @@
  #include <QDir>
  #include <QHostInfo>
  #include <QNetworkInterface>
--#include <QRandomGenerator>
++#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+ #include <QRandomGenerator>
++#endif
  #include <QRegularExpression>
  #include <QSslSocket>
  
-@@ -58,9 +57,18 @@ Q_LOGGING_CATEGORY(lcSMTP, "org.qt.messageserver.smtp", QtWarningMsg)
+@@ -58,9 +60,24 @@ Q_LOGGING_CATEGORY(lcSMTP, "org.qt.messageserver.smtp", QtWarningMsg)
  // Only this many bytes is queued to be sent at a time.
  #define SENDING_BUFFER_SIZE 5000
  
++#if QT_VERSION < QT_VERSION_CHECK(5, 10, 0)
 +static bool initialiseRng()
 +{
 +    qsrand(QDateTime::currentDateTime().toUTC().toMSecsSinceEpoch() / 1000);
 +    return true;
 +}
++#endif
 +
  static QByteArray messageId(const QByteArray& domainName, quint32 addressComponent)
  {
--    quint32 randomComponent(QRandomGenerator::global()->generate());
++#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+     quint32 randomComponent(QRandomGenerator::global()->generate());
++#else
 +    static bool rngInitialised(initialiseRng());
 +    Q_UNUSED(rngInitialised)
 +
 +    quint32 randomComponent(static_cast<quint32>(qrand()));
++#endif
      quint32 timeComponent(QDateTime::currentDateTimeUtc().toMSecsSinceEpoch() / 1000);
  
      return ('<' +
